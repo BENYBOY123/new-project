@@ -18,10 +18,12 @@ button{font:600 17px system-ui,sans-serif;border:0;border-radius:99px;padding:11
 button.alt{background:#eee;color:#000}
 #list{display:flex;flex-direction:column;gap:10px}
 [hidden]{display:none!important}
+#exit{position:fixed;left:14px;top:104px;width:auto;padding:8px 14px;font-size:14px;background:#eee;color:#000}
 </style>
 </head>
 <body>
 <canvas id="c" aria-label="Game field"></canvas>
+<button id="exit" hidden>✕ Exit</button>
 <div id="menu">
   <h1 id="title">Island Games</h1>
   <p id="msg">Hit the island.</p>
@@ -207,7 +209,9 @@ function draw(){
   if(noteT>0){g.textAlign='center';g.fillText(note,W/2,H*.6)}
 }
 let last=0;
-function loop(now){const dt=Math.min(.033,(now-last)/1000);last=now;if(running&&!document.hidden)step(dt);draw();requestAnimationFrame(loop)}
+$('exit').addEventListener('pointerdown',e=>e.stopPropagation());
+$('exit').onclick=()=>{end('Island Games','Pick a game.');page(true)};
+function loop(now){$('exit').hidden=!running;const dt=Math.min(.033,(now-last)/1000);last=now;if(running&&!document.hidden)step(dt);draw();requestAnimationFrame(loop)}
 requestAnimationFrame(loop);
 </script>
 </body>
