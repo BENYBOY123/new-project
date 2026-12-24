@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Island Games</title>
-<meta name="claude:search" content="Island Games holds five arcade games: Moonbump, Island Rain (dodge falling dots), Catch, Shot (aim and fire) and Pulse (tap in time), plus a relaxing snow screen where snow piles up, reacts to tilting and finger swipes, and can be rolled into snowmen. In Moonbump, a paddle-and-ball game, Drag to move the paddle and bounce balls up into a black island-shaped target at the top, in an endless mode or across levels with bricks, moving targets and power-ups. Black on white look, playable by touch or mouse.">
+<meta name="claude:search" content="Island Games holds five arcade games: Moonbump, Island Rain (dodge falling dots), Catch, Shot (aim and fire) and Pulse (tap in time), plus a relaxing snow screen where snow piles up, reacts to tilting and finger swipes, and can be rolled into snowmen. There is also a rocket landing game steered by tilting the phone. In Moonbump, a paddle-and-ball game, Drag to move the paddle and bounce balls up into a black island-shaped target at the top, in an endless mode or across levels with bricks, moving targets and power-ups. Black on white look, playable by touch or mouse.">
 <style>
 html,body{margin:0;height:100%;background:#fff;color:#000;font:16px system-ui,sans-serif;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
 canvas{display:block;width:100%;height:100%}
@@ -24,6 +24,8 @@ button.alt{background:#eee;color:#000}
 #buzz input{opacity:0;position:absolute;pointer-events:none}
 #exit{z-index:1}
 #melt{position:fixed;right:14px;top:104px;width:auto;padding:8px 14px;font-size:14px;background:#eee;color:#000;z-index:1}
+#turn{display:none;position:fixed;inset:0;z-index:5;background:#fff;align-items:center;justify-content:center;padding:32px;text-align:center;font-weight:600}
+@media (orientation:landscape) and (pointer:coarse){#turn{display:flex}}
 </style>
 </head>
 <body>
@@ -31,6 +33,7 @@ button.alt{background:#eee;color:#000}
 <button id="exit" hidden>✕ Exit</button>
 <label id="buzz" hidden><input type="checkbox" switch tabindex="-1" aria-hidden="true"></label>
 <button id="melt" hidden>Melt</button>
+<div id="turn">Turn your phone upright, then turn on Portrait Orientation Lock in Control Center.</div>
 <div id="menu">
   <h1 id="title">Island Games</h1>
   <p id="msg">Hit the island.</p>
@@ -43,6 +46,7 @@ button.alt{background:#eee;color:#000}
     <button id="shot">Shot</button>
     <button id="pulse">Pulse</button>
     <button id="snow">Snow</button>
+    <button id="fire">Rocket Landing</button>
     <button id="snd" class="alt">Sound: on</button>
     <button id="back" class="alt">Back</button>
   </div>
@@ -139,7 +143,8 @@ let flakes=[],tilt={x:0,y:1},finger=null,pile=[],men=[],held=null;
 const col=x=>Math.max(0,Math.min(pile.length-1,x/4|0)),ground=x=>H-pile[col(x)];
 function melt(){pile=Array(Math.ceil(W/4)).fill(45);men=[];held=null}
 const clamp=v=>Math.max(-1,Math.min(1,v));
-function onTilt(e){if(e.gamma==null)return;tilt={x:clamp(e.gamma/35),y:clamp(e.beta/35)}}
+let tilted=false;
+function onTilt(e){if(e.gamma==null)return;tilted=true;tilt={x:clamp(e.gamma/35),y:clamp(e.beta/35)}}
 async function startSnow(){
   start('snow');tilt={x:0,y:1};finger=null;melt();
   flakes=Array.from({length:320},()=>({x:Math.random()*W,y:Math.random()*H,vx:0,vy:0,r:1.5+Math.random()*3.5,p:Math.random()*7}));
@@ -195,12 +200,50 @@ function drawSnow(){
   for(const f of flakes)dot(f.x,f.y,f.r,'#8fa6bd');
   if(!men.length){g.fillStyle='#000';g.font='600 15px system-ui';g.textAlign='center';g.fillText('Roll your finger on the snow to make a ball',W/2,H*.3);g.fillText('Stack balls to build a snowman',W/2,H*.3+24)}
 }
+let ship,rocks=[],stage=1,wait=0;
+const sideways=()=>matchMedia('(orientation:landscape) and (pointer:coarse)').matches;
+function launch(){ship={x:W/2,y:H-80,vx:0};wait=1;
+  rocks=Array.from({length:Math.min(stage-1,6)},(_,i)=>({x:Math.random()*W,y:180+(H-360)*(i+.5)/Math.min(stage-1,6),vx:(i%2?1:-1)*(50+Math.random()*60+stage*4),r:12+Math.random()*9}))}
+async function startFire(){
+  start('fire');stage=1;tilt={x:0,y:1};tilted=false;finger=null;launch();
+  try{const D=window.DeviceOrientationEvent;if(D&&D.requestPermission&&await D.requestPermission()!=='granted')return;addEventListener('deviceorientation',onTilt)}catch(e){}
+}
+addEventListener('pointerdown',e=>{if(running&&mode==='fire')finger={x:e.clientX,y:e.clientY,vx:0,vy:0}});
+function crash(msg){lives--;note=msg;noteT=1.6;burst(ship.x,ship.y,'#f08a24',30);beep(120,.4);if(lives<=0)end('Game over','You reached landing '+stage+'.');else launch()}
+function fireStep(dt){
+  isle.flash=Math.max(0,isle.flash-dt*4);noteT-=dt;
+  for(const p of bits){p.x+=p.vx*dt;p.y+=p.vy*dt;p.l-=dt}bits=bits.filter(p=>p.l>0);
+  for(const k of rocks){k.x+=k.vx*dt;if(k.x<-30)k.x=W+30;if(k.x>W+30)k.x=-30}
+  if(wait>0){wait-=dt;return}
+  let steer=tilted?tilt.x:finger?clamp((finger.x-ship.x)/90):0;
+  if(keys.ArrowLeft)steer=-1;if(keys.ArrowRight)steer=1;
+  ship.vx+=(steer*260-ship.vx)*Math.min(1,dt*3);ship.x+=ship.vx*dt;ship.y-=Math.min(230,110+stage*10)*dt;
+  if(ship.x<12){ship.x=12;ship.vx=0}if(ship.x>W-12){ship.x=W-12;ship.vx=0}
+  if(rocks.some(k=>Math.hypot(k.x-ship.x,k.y-ship.y)<k.r+10))return crash('Hit a rock!');
+  if(ship.y-18<=isle.y+isle.h/2){
+    if(Math.abs(ship.x-isle.x)>isle.w/2-8)return crash('Missed the island!');
+    if(Math.abs(ship.vx)>110)return crash('Too sideways! Level out.');
+    isle.flash=1;beep(880,.3);stage++;note='Landed!';noteT=1.4;launch();
+  }
+}
+function drawFire(){
+  for(const k of rocks)dot(k.x,k.y,k.r,'#777');
+  const{x,y,vx}=ship;g.save();g.translate(x,y);g.rotate(vx/700);
+  if(wait<=0){g.fillStyle='#f08a24';g.beginPath();g.moveTo(-5,13);g.lineTo(0,26+Math.random()*9);g.lineTo(5,13);g.fill()}
+  g.fillStyle='#000';g.beginPath();g.moveTo(0,-18);g.quadraticCurveTo(10,-7,8,13);g.lineTo(-8,13);g.quadraticCurveTo(-10,-7,0,-18);g.fill();
+  g.beginPath();g.moveTo(-8,3);g.lineTo(-14,17);g.lineTo(-7,13);g.moveTo(8,3);g.lineTo(14,17);g.lineTo(7,13);g.fill();
+  dot(0,-3,3.5,'#fff');g.restore();
+  for(const p of bits)dot(p.x,p.y,3*p.l+1,p.col);
+  g.fillStyle='#000';g.textBaseline='middle';g.font='700 17px system-ui';
+  g.textAlign='left';g.fillText('Landing '+stage,14,84);g.textAlign='right';g.fillText('♥'.repeat(Math.max(0,lives)),W-14,84);
+  g.textAlign='center';g.fillText(noteT>0?note:wait>0?'Tilt to steer. Land on the island.':'',W/2,H*.6);
+}
 function start(m){mode=m;items=[];shot=null;ring=150;aim=0;rain=[];spawn=.6;time=0;safe=0;level=m==='levels'?save.level:1;score=0;lives=3;px=W/2;setup();running=true;$('menu').hidden=true;beep(520)}
 function page(more){$('list').hidden=!more;$('en').hidden=$('more').hidden=more}
 $('more').onclick=()=>page(true);$('back').onclick=()=>page(false);
 function end(title,msg){page(false);running=false;$('title').textContent=title;$('msg').textContent=msg;$('lv').textContent='Bounce level '+save.level;$('menu').hidden=false}
 $('lv').textContent='Bounce level '+save.level;
-$('lv').onclick=()=>start('levels');$('en').onclick=()=>start('endless');$('snow').onclick=startSnow;$('dg').onclick=()=>start('dodge');for(const m in HOW)$(m).onclick=()=>start(m);
+$('lv').onclick=()=>start('levels');$('en').onclick=()=>start('endless');$('snow').onclick=startSnow;$('fire').onclick=startFire;$('dg').onclick=()=>start('dodge');for(const m in HOW)$(m).onclick=()=>start(m);
 $('snd').onclick=()=>{sound=!sound;$('snd').textContent='Sound: '+(sound?'on':'off')};
 const move=e=>{if(running)px=Math.max(30,Math.min(W-30,e.clientX))};
 addEventListener('pointermove',move);addEventListener('pointerdown',move);
@@ -218,6 +261,8 @@ function hitMoon(){
   if(mode==='levels'&&hits>=goal){level++;save.level=level;store();end('Level clear!','Level '+level+' is ready.')}
 }
 function step(dt){
+  if(sideways())return;
+  if(mode==='fire')return fireStep(dt);
   if(mode==='snow')return snowStep(dt);
   if(mode==='dodge')return dodge(dt);
   if(mini(mode))return arcade(dt);
@@ -259,6 +304,7 @@ function draw(){
   const k0=1+Math.sin(isle.flash*Math.PI)*.18,iw=isle.w*k0,ih=isle.h*k0;
   g.fillStyle='#000';g.beginPath();g.roundRect(isle.x-iw/2,isle.y-ih/2,iw,ih,ih/2);g.fill();
   if(!running)return;
+  if(mode==='fire')return drawFire();
   if(mode==='snow')return drawSnow();
   if(mini(mode))return drawArcade();
   if(mode==='dodge'){
