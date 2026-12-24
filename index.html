@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Moonbump</title>
+<meta name="claude:search" content="Moonbump is an arcade paddle-and-ball game. Drag to move the paddle and bounce balls up into a black island-shaped target at the top, in an endless mode or across levels with bricks, moving targets and power-ups. Black on white look, playable by touch or mouse.">
+<style>
+html,body{margin:0;height:100%;background:#fff;color:#000;font:16px system-ui,sans-serif;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+canvas{display:block;width:100%;height:100%}
+#menu{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;background:#fffffff2}
+#menu[hidden]{display:none}
+h1{margin:0;font-size:44px;letter-spacing:-1px}
+p{margin:0;max-width:300px;line-height:1.45}
+button{font:600 17px system-ui,sans-serif;border:0;border-radius:99px;padding:14px 0;width:230px;background:#000;color:#fff}
+button.alt{background:#eee;color:#000}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Moonbump game field"></canvas>
+<div id="menu">
+  <h1 id="title">Moonbump</h1>
+  <p id="msg">Drag to move your paddle. Bounce the ball into the island at the top.</p>
+  <button id="lv">Play levels</button>
+  <button id="en" class="alt">Endless</button>
+  <button id="snd" class="alt">Sound: on</button>
+</div>
+<script>
+const $=id=>document.getElementById(id), cv=$('c'), g=cv.getContext('2d');
+let W,H,save={level:1,best:0},sound=true,ac;
+try{Object.assign(save,JSON.parse(localStorage.getItem('moonbump')||'{}'))}catch(e){}
+const store=()=>{try{localStorage.setItem('moonbump',JSON.stringify(save))}catch(e){}};
+function resize(){const d=devicePixelRatio||1;W=innerWidth;H=innerHeight;cv.width=W*d;cv.height=H*d;g.setTransform(d,0,0,d,0,0)}
+addEventListener('resize',resize);resize();
+let mode='levels',running=false,score,lives,level,goal,hits,balls,drops,bricks,bits,px,wide,shield,slow,t=0;
+const R=9, isle={x:0,y:30,w:126,h:37,flash:0};
+const PW=()=>wide>0?150:Math.max(62,110-(mode==='endless'?score:level*3)*1.4);
+function beep(f,len=.08){if(!sound)return;try{ac=ac||new AudioContext();ac.resume();const o=ac.createOscillator(),v=ac.createGain();o.type='triangle';o.frequency.value=f;v.gain.setValueAtTime(.12,ac.currentTime);v.gain.exponentialRampToValueAtTime(.001,ac.currentTime+len);o.connect(v).connect(ac.destination);o.start();o.stop(ac.currentTime+len)}catch(e){}}
+function baseSpeed(){return Math.min(H*.95, H*.52+(mode==='endless'?score*7:level*14))}
+function serve(){balls=[{x:px,y:H-110,a:-Math.PI/2+(Math.random()-.5)*.8,wait:.9,trail:[]}]}
+// Full screen: sit exactly on the Dynamic Island. Inside another app: top of the page.
+function place(){const sh=Math.max(screen.width,screen.height),full=H>=sh-2;
+  const top=full?(sh===912?20:(sh===874||sh===956)?14:11):8;isle.x=W/2;isle.y=top+isle.h/2}
+addEventListener('resize',place);
+function setup(){
+  hits=0;goal=4+Math.min(level,8);drops=[];bits=[];bricks=[];wide=shield=slow=0;isle.x=W/2;place();
+  if(mode==='levels'&&level>1){
+    const rows=Math.min(1+Math.floor(level/3),4),cols=6,bw=(W-30)/cols;
+    for(let r=0;r<rows;r++)for(let c=0;c<cols;c++)if((r+c+level)%(level%2?2:3))
+      bricks.push({x:15+c*bw+3,y:170+r*28,w:bw-6,h:20,hp:level>5&&r===0?2:1});
+  }
+  serve();
+}
+function start(m){mode=m;level=m==='levels'?save.level:1;score=0;lives=3;px=W/2;setup();running=true;$('menu').hidden=true;beep(520)}
+function end(title,msg){running=false;$('title').textContent=title;$('msg').textContent=msg;$('lv').textContent='Play level '+save.level;$('menu').hidden=false}
+$('lv').textContent='Play level '+save.level;
+$('lv').onclick=()=>start('levels');$('en').onclick=()=>start('endless');
+$('snd').onclick=()=>{sound=!sound;$('snd').textContent='Sound: '+(sound?'on':'off')};
+const move=e=>{if(running)px=Math.max(30,Math.min(W-30,e.clientX))};
+addEventListener('pointermove',move);addEventListener('pointerdown',move);
+const keys={};addEventListener('keydown',e=>keys[e.key]=1);addEventListener('keyup',e=>keys[e.key]=0);
+function burst(x,y,col,n=14){for(let i=0;i<n;i++){const a=Math.random()*7,s=60+Math.random()*180;bits.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,l:.6,col})}}
+const KINDS={wide:['#5ce1c6','W','Wide paddle'],multi:['#ff6b8b','3','Triple comet'],slow:['#8ab4ff','S','Slow time'],shield:['#ffd166','▁','Floor shield']};
+let note='',noteT=0;
+function power(k){note=KINDS[k][2];noteT=1.4;beep(880,.2);
+  if(k==='wide')wide=9;if(k==='slow')slow=7;if(k==='shield')shield=1;
+  if(k==='multi'&&balls[0])for(const d of[-.5,.5])balls.push({...balls[0],a:balls[0].a+d,trail:[]})}
+function hitMoon(){
+  score++;hits++;isle.flash=1;burst(isle.x,isle.y+20,'#000');beep(660+Math.min(hits,10)*40,.15);
+  if(mode==='endless'){if(score>save.best){save.best=score;store()}if(score%8===0&&balls.length<3){balls.push({x:isle.x,y:isle.y+40,a:Math.PI/2+.4,wait:0,trail:[]});note='Extra comet!';noteT=1.4}}
+  if(score%3===0){const k=Object.keys(KINDS);drops.push({x:isle.x,y:isle.y+40,k:k[Math.random()*k.length|0]})}
+  if(mode==='levels'&&hits>=goal){level++;save.level=level;store();end('Level clear!','Level '+level+' is ready.')}
+}
+function step(dt){
+  t+=dt;wide-=dt;slow-=dt;noteT-=dt;isle.flash=Math.max(0,isle.flash-dt*4);
+  if(keys.ArrowLeft)px=Math.max(30,px-600*dt);if(keys.ArrowRight)px=Math.min(W-30,px+600*dt);
+  const sp=baseSpeed()*(slow>0?.65:1),py=H-70,w=PW();
+  for(const b of balls){
+    if(b.wait>0){b.wait-=dt;b.x=px;continue}
+    for(let s=0;s<3;s++){
+      let vx=Math.cos(b.a)*sp,vy=Math.sin(b.a)*sp;const oy=b.y;
+      b.x+=vx*dt/3;b.y+=vy*dt/3;
+      if(b.x<R){b.x=R;vx=Math.abs(vx);beep(220)}if(b.x>W-R){b.x=W-R;vx=-Math.abs(vx);beep(220)}
+      if(b.y<R){b.y=R;vy=Math.abs(vy)}
+      if(vy>0&&oy<=py-R&&b.y>=py-R&&Math.abs(b.x-px)<w/2+R){
+        const o=Math.max(-1,Math.min(1,(b.x-px)/(w/2)));b.y=py-R;b.a=-Math.PI/2+o*1.05;beep(330);burst(b.x,py,'#000',5);continue}
+      if(shield&&b.y>H-30){shield=0;b.y=H-30;vy=-Math.abs(vy);beep(440)}
+      const cr=isle.h/2,nx=Math.max(isle.x-isle.w/2+cr,Math.min(b.x,isle.x+isle.w/2-cr)),dx=b.x-nx,dy=b.y-isle.y,d=Math.hypot(dx,dy);
+      if(d>0&&d<cr+R){const ux=dx/d,uy=dy/d,q=vx*ux+vy*uy;b.x=nx+ux*(cr+R);b.y=isle.y+uy*(cr+R);if(q<0){vx-=2*q*ux;vy-=2*q*uy;hitMoon();if(!running)return}}
+      for(const k of bricks){const cx=Math.max(k.x,Math.min(b.x,k.x+k.w)),cy=Math.max(k.y,Math.min(b.y,k.y+k.h));
+        if(k.hp&&Math.hypot(b.x-cx,b.y-cy)<R){
+          if(Math.abs(b.x-cx)>Math.abs(b.y-cy))vx=Math.sign(b.x-cx)*Math.abs(vx);else vy=(Math.sign(b.y-cy)||1)*Math.abs(vy);
+          k.hp--;burst(cx,cy,'#777',8);beep(480);break}}
+      b.a=Math.atan2(vy,vx);
+      if(Math.abs(Math.sin(b.a))<.22)b.a=Math.atan2((Math.sin(b.a)<0?-1:1)*.25,Math.sign(Math.cos(b.a)));
+    }
+    b.trail.push([b.x,b.y]);if(b.trail.length>10)b.trail.shift();
+  }
+  bricks=bricks.filter(k=>k.hp);
+  balls=balls.filter(b=>b.y<H+30);
+  for(const d of drops){d.y+=150*dt;if(Math.abs(d.y-py)<16&&Math.abs(d.x-px)<w/2+12){d.done=1;power(d.k)}}
+  drops=drops.filter(d=>!d.done&&d.y<H+30);
+  for(const p of bits){p.x+=p.vx*dt;p.y+=p.vy*dt;p.l-=dt}bits=bits.filter(p=>p.l>0);
+  if(!balls.length){lives--;beep(120,.4);if(lives<=0)end('Game over',mode==='endless'?'Score '+score+'. Best '+save.best+'.':'Level '+level+' got you. Try again.');else serve()}
+}
+const dot=(x,y,r,c)=>{g.fillStyle=c;g.beginPath();g.arc(x,y,r,0,7);g.fill()};
+const box=(x,y,w,h,c)=>{g.fillStyle=c;g.beginPath();g.roundRect(x,y,w,h,Math.min(h/2,7));g.fill()};
+function draw(){
+  g.clearRect(0,0,W,H);
+  const k0=1+Math.sin(isle.flash*Math.PI)*.18,iw=isle.w*k0,ih=isle.h*k0;
+  g.fillStyle='#000';g.beginPath();g.roundRect(isle.x-iw/2,isle.y-ih/2,iw,ih,ih/2);g.fill();
+  if(!running)return;
+  for(const k of bricks)box(k.x,k.y,k.w,k.h,k.hp>1?'#000':'#777');
+  for(const b of balls){b.trail.forEach(([x,y],i)=>dot(x,y,R*i/11,'#0002'));dot(b.x,b.y,R,'#000')}
+  box(px-PW()/2,H-70,PW(),14,'#000');
+  if(shield)box(8,H-24,W-16,5,'#000');
+  g.textAlign='center';g.textBaseline='middle';g.font='700 14px system-ui';
+  for(const d of drops){dot(d.x,d.y,13,'#000');g.fillStyle='#fff';g.fillText(KINDS[d.k][1],d.x,d.y)}
+  for(const p of bits)dot(p.x,p.y,3*p.l+1,p.col);
+  g.fillStyle='#000';g.font='700 17px system-ui';
+  g.textAlign='left';g.fillText(mode==='levels'?'Level '+level+'  ·  '+hits+'/'+goal:'Score '+score+'  ·  Best '+save.best,14,84);
+  g.textAlign='right';g.fillText('♥'.repeat(lives),W-14,84);
+  if(noteT>0){g.textAlign='center';g.fillText(note,W/2,H*.6)}
+}
+let last=0;
+function loop(now){const dt=Math.min(.033,(now-last)/1000);last=now;if(running&&!document.hidden)step(dt);draw();requestAnimationFrame(loop)}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
