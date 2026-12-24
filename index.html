@@ -6,27 +6,36 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Island Games</title>
-<meta name="claude:search" content="Island Games holds two arcade games, Moonbump and Island Rain (dodge falling dots). In Moonbump, a paddle-and-ball game, Drag to move the paddle and bounce balls up into a black island-shaped target at the top, in an endless mode or across levels with bricks, moving targets and power-ups. Black on white look, playable by touch or mouse.">
+<meta name="claude:search" content="Island Games holds five arcade games: Moonbump, Island Rain (dodge falling dots), Catch, Shot (aim and fire) and Pulse (tap in time). In Moonbump, a paddle-and-ball game, Drag to move the paddle and bounce balls up into a black island-shaped target at the top, in an endless mode or across levels with bricks, moving targets and power-ups. Black on white look, playable by touch or mouse.">
 <style>
 html,body{margin:0;height:100%;background:#fff;color:#000;font:16px system-ui,sans-serif;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
 canvas{display:block;width:100%;height:100%}
-#menu{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;background:#fff}
+#menu{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:24px;text-align:center;background:#fff}
 #menu[hidden]{display:none}
 h1{margin:0;font-size:44px;letter-spacing:-1px}
 p{margin:0;max-width:300px;line-height:1.45}
-button{font:600 17px system-ui,sans-serif;border:0;border-radius:99px;padding:14px 0;width:230px;background:#000;color:#fff}
+button{font:600 17px system-ui,sans-serif;border:0;border-radius:99px;padding:11px 0;width:230px;background:#000;color:#fff}
 button.alt{background:#eee;color:#000}
+#list{display:flex;flex-direction:column;gap:10px}
+[hidden]{display:none!important}
 </style>
 </head>
 <body>
 <canvas id="c" aria-label="Game field"></canvas>
 <div id="menu">
   <h1 id="title">Island Games</h1>
-  <p id="msg">Bounce: hit the island. Dodge: don't get hit by what it drops.</p>
-  <button id="lv">Bounce levels</button>
-  <button id="en" class="alt">Bounce endless</button>
-  <button id="dg">Island Rain: dodge</button>
-  <button id="snd" class="alt">Sound: on</button>
+  <p id="msg">Hit the island.</p>
+  <button id="en">Bounce endless</button>
+  <button id="more" class="alt">More games</button>
+  <div id="list" hidden>
+    <button id="lv">Bounce level 1</button>
+    <button id="dg">Island Rain: dodge</button>
+    <button id="catch">Catch</button>
+    <button id="shot">Shot</button>
+    <button id="pulse">Pulse</button>
+    <button id="snd" class="alt">Sound: on</button>
+    <button id="back" class="alt">Back</button>
+  </div>
 </div>
 <script>
 const $=id=>document.getElementById(id), cv=$('c'), g=cv.getContext('2d');
@@ -65,10 +74,63 @@ function dodge(dt){
   rain=rain.filter(d=>!d.done&&d.y<H+20);
   if(lives<=0){const n=Math.floor(time);save.rain=Math.max(save.rain||0,n);store();end('Game over','You lasted '+n+' s. Best '+save.rain+' s.')}
 }
-function start(m){mode=m;rain=[];spawn=.6;time=0;safe=0;level=m==='levels'?save.level:1;score=0;lives=3;px=W/2;setup();running=true;$('menu').hidden=true;beep(520)}
-function end(title,msg){running=false;$('title').textContent=title;$('msg').textContent=msg;$('lv').textContent='Bounce level '+save.level;$('menu').hidden=false}
+const HOW={catch:'Catch the dots, dodge the rings',shot:'Tap to shoot the island',pulse:'Tap when the ring fits the island'};
+let items=[],shot=null,ring=0,aim=0;
+const mini=m=>m in HOW;
+function miss(){lives--;beep(120,.3)}
+function point(){score++;isle.flash=1;beep(700+Math.min(score,20)*25,.12)}
+function arcade(dt){
+  time+=dt;spawn-=dt;isle.flash=Math.max(0,isle.flash-dt*4);
+  const py=H-90;
+  if(mode==='catch'){
+    if(keys.ArrowLeft)px-=500*dt;if(keys.ArrowRight)px+=500*dt;px=Math.max(36,Math.min(W-36,px));
+    if(spawn<=0){spawn=Math.max(.4,1-score*.02);const fall=H*Math.min(.8,.4+score*.012),to=20+Math.random()*(W-40),y=isle.y+isle.h/2;
+      items.push({x:isle.x,y,vx:(to-isle.x)/((py-y)/fall),vy:fall,bad:Math.random()<.25});isle.flash=.6}
+    for(const d of items){const oy=d.y;d.x+=d.vx*dt;d.y+=d.vy*dt;
+      if(oy<py&&d.y>=py){if(Math.abs(d.x-px)<45){d.done=1;d.bad?miss():point()}else if(!d.bad)miss()}}
+    items=items.filter(d=>!d.done&&d.y<H+20);
+  }
+  if(mode==='shot'){
+    aim+=dt*Math.min(4,1.6+score*.1);const gx=W/2+Math.sin(aim)*(W/2-30),by=H*.45,bx=W/2+Math.sin(time*1.7)*(W/2-50);
+    if(shot){shot.y-=H*1.2*dt;
+      if(score>=3&&Math.abs(shot.y-by)<16&&Math.abs(shot.x-bx)<48){shot=null;miss()}
+      else if(shot.y<=isle.y+isle.h/2){Math.abs(shot.x-isle.x)<isle.w/2?point():miss();shot=null}}
+    items=[gx,bx,by];
+  }
+  if(mode==='pulse'){
+    ring-=dt*Math.min(260,90+score*8);
+    if(ring<-14){miss();ring=150}
+  }
+  if(lives<=0){const k='best_'+mode;save[k]=Math.max(save[k]||0,score);store();end('Game over','Score '+score+'. Best '+save[k]+'.')}
+}
+addEventListener('pointerdown',()=>{
+  if(!running)return;
+  if(mode==='shot'&&!shot){shot={x:items[0]??W/2,y:H-90};beep(400)}
+  if(mode==='pulse'){Math.abs(ring)<14?point():miss();ring=150}
+});
+function drawArcade(){
+  if(mode==='catch'){
+    for(const d of items){dot(d.x,d.y,11,'#000');if(d.bad)dot(d.x,d.y,6,'#fff')}
+    box(px-36,H-90,72,16,'#000');
+  }
+  if(mode==='shot'){
+    const[gx,bx,by]=items;if(score>=3)box(bx-40,by-7,80,14,'#777');
+    if(gx!==undefined)dot(gx,H-90,18,'#000');if(shot)dot(shot.x,shot.y,9,'#000');
+  }
+  if(mode==='pulse'){
+    const o=Math.max(-14,ring);g.strokeStyle=Math.abs(ring)<14?'#000':'#999';g.lineWidth=4;g.beginPath();
+    g.roundRect(isle.x-isle.w/2-o,isle.y-isle.h/2-o,isle.w+o*2,isle.h+o*2,isle.h/2+o);g.stroke();
+  }
+  g.fillStyle='#000';g.textBaseline='middle';g.font='700 17px system-ui';
+  g.textAlign='left';g.fillText('Score '+score,14,84);g.textAlign='right';g.fillText('♥'.repeat(Math.max(0,lives)),W-14,84);
+  g.textAlign='center';g.fillText(HOW[mode],W/2,H*.6);
+}
+function start(m){mode=m;items=[];shot=null;ring=150;aim=0;rain=[];spawn=.6;time=0;safe=0;level=m==='levels'?save.level:1;score=0;lives=3;px=W/2;setup();running=true;$('menu').hidden=true;beep(520)}
+function page(more){$('list').hidden=!more;$('en').hidden=$('more').hidden=more}
+$('more').onclick=()=>page(true);$('back').onclick=()=>page(false);
+function end(title,msg){page(false);running=false;$('title').textContent=title;$('msg').textContent=msg;$('lv').textContent='Bounce level '+save.level;$('menu').hidden=false}
 $('lv').textContent='Bounce level '+save.level;
-$('lv').onclick=()=>start('levels');$('en').onclick=()=>start('endless');$('dg').onclick=()=>start('dodge');
+$('lv').onclick=()=>start('levels');$('en').onclick=()=>start('endless');$('dg').onclick=()=>start('dodge');for(const m in HOW)$(m).onclick=()=>start(m);
 $('snd').onclick=()=>{sound=!sound;$('snd').textContent='Sound: '+(sound?'on':'off')};
 const move=e=>{if(running)px=Math.max(30,Math.min(W-30,e.clientX))};
 addEventListener('pointermove',move);addEventListener('pointerdown',move);
@@ -87,6 +149,7 @@ function hitMoon(){
 }
 function step(dt){
   if(mode==='dodge')return dodge(dt);
+  if(mini(mode))return arcade(dt);
   t+=dt;wide-=dt;slow-=dt;noteT-=dt;isle.flash=Math.max(0,isle.flash-dt*4);
   if(keys.ArrowLeft)px=Math.max(30,px-600*dt);if(keys.ArrowRight)px=Math.min(W-30,px+600*dt);
   const sp=baseSpeed()*(slow>0?.65:1),py=H-70,w=PW();
@@ -125,6 +188,7 @@ function draw(){
   const k0=1+Math.sin(isle.flash*Math.PI)*.18,iw=isle.w*k0,ih=isle.h*k0;
   g.fillStyle='#000';g.beginPath();g.roundRect(isle.x-iw/2,isle.y-ih/2,iw,ih,ih/2);g.fill();
   if(!running)return;
+  if(mini(mode))return drawArcade();
   if(mode==='dodge'){
     for(const d of rain)dot(d.x,d.y,9,'#000');
     if(safe<=0||Math.floor(safe*10)%2){dot(px,H-90,14,'#000');dot(px,H-90,6,'#fff')}
