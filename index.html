@@ -5,12 +5,12 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
-<title>Moonbump</title>
-<meta name="claude:search" content="Moonbump is an arcade paddle-and-ball game. Drag to move the paddle and bounce balls up into a black island-shaped target at the top, in an endless mode or across levels with bricks, moving targets and power-ups. Black on white look, playable by touch or mouse.">
+<title>Island Games</title>
+<meta name="claude:search" content="Island Games holds two arcade games, Moonbump and Island Rain (dodge falling dots). In Moonbump, a paddle-and-ball game, Drag to move the paddle and bounce balls up into a black island-shaped target at the top, in an endless mode or across levels with bricks, moving targets and power-ups. Black on white look, playable by touch or mouse.">
 <style>
 html,body{margin:0;height:100%;background:#fff;color:#000;font:16px system-ui,sans-serif;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
 canvas{display:block;width:100%;height:100%}
-#menu{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;background:#fffffff2}
+#menu{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;background:#fff}
 #menu[hidden]{display:none}
 h1{margin:0;font-size:44px;letter-spacing:-1px}
 p{margin:0;max-width:300px;line-height:1.45}
@@ -19,12 +19,13 @@ button.alt{background:#eee;color:#000}
 </style>
 </head>
 <body>
-<canvas id="c" aria-label="Moonbump game field"></canvas>
+<canvas id="c" aria-label="Game field"></canvas>
 <div id="menu">
-  <h1 id="title">Moonbump</h1>
-  <p id="msg">Drag to move your paddle. Bounce the ball into the island at the top.</p>
-  <button id="lv">Play levels</button>
-  <button id="en" class="alt">Endless</button>
+  <h1 id="title">Island Games</h1>
+  <p id="msg">Bounce: hit the island. Dodge: don't get hit by what it drops.</p>
+  <button id="lv">Bounce levels</button>
+  <button id="en" class="alt">Bounce endless</button>
+  <button id="dg">Island Rain: dodge</button>
   <button id="snd" class="alt">Sound: on</button>
 </div>
 <script>
@@ -53,10 +54,21 @@ function setup(){
   }
   serve();
 }
-function start(m){mode=m;level=m==='levels'?save.level:1;score=0;lives=3;px=W/2;setup();running=true;$('menu').hidden=true;beep(520)}
-function end(title,msg){running=false;$('title').textContent=title;$('msg').textContent=msg;$('lv').textContent='Play level '+save.level;$('menu').hidden=false}
-$('lv').textContent='Play level '+save.level;
-$('lv').onclick=()=>start('levels');$('en').onclick=()=>start('endless');
+let rain=[],spawn=0,time=0,safe=0;
+function dodge(dt){
+  time+=dt;spawn-=dt;safe-=dt;isle.flash=Math.max(0,isle.flash-dt*4);
+  if(keys.ArrowLeft)px-=500*dt;if(keys.ArrowRight)px+=500*dt;px=Math.max(14,Math.min(W-14,px));
+  const py=H-90;
+  if(spawn<=0){spawn=Math.max(.22,.8-time*.012);isle.flash=1;const y=isle.y+isle.h/2,fall=(py-y)/Math.max(1.1,2.4-time*.025);
+    rain.push({x:isle.x,y,vx:(14+Math.random()*(W-28)-isle.x)/((py-y)/fall),vy:fall})}
+  for(const d of rain){d.x+=d.vx*dt;d.y+=d.vy*dt;if(safe<=0&&Math.hypot(d.x-px,d.y-py)<22){d.done=1;lives--;safe=1.2;beep(120,.3)}}
+  rain=rain.filter(d=>!d.done&&d.y<H+20);
+  if(lives<=0){const n=Math.floor(time);save.rain=Math.max(save.rain||0,n);store();end('Game over','You lasted '+n+' s. Best '+save.rain+' s.')}
+}
+function start(m){mode=m;rain=[];spawn=.6;time=0;safe=0;level=m==='levels'?save.level:1;score=0;lives=3;px=W/2;setup();running=true;$('menu').hidden=true;beep(520)}
+function end(title,msg){running=false;$('title').textContent=title;$('msg').textContent=msg;$('lv').textContent='Bounce level '+save.level;$('menu').hidden=false}
+$('lv').textContent='Bounce level '+save.level;
+$('lv').onclick=()=>start('levels');$('en').onclick=()=>start('endless');$('dg').onclick=()=>start('dodge');
 $('snd').onclick=()=>{sound=!sound;$('snd').textContent='Sound: '+(sound?'on':'off')};
 const move=e=>{if(running)px=Math.max(30,Math.min(W-30,e.clientX))};
 addEventListener('pointermove',move);addEventListener('pointerdown',move);
@@ -74,6 +86,7 @@ function hitMoon(){
   if(mode==='levels'&&hits>=goal){level++;save.level=level;store();end('Level clear!','Level '+level+' is ready.')}
 }
 function step(dt){
+  if(mode==='dodge')return dodge(dt);
   t+=dt;wide-=dt;slow-=dt;noteT-=dt;isle.flash=Math.max(0,isle.flash-dt*4);
   if(keys.ArrowLeft)px=Math.max(30,px-600*dt);if(keys.ArrowRight)px=Math.min(W-30,px+600*dt);
   const sp=baseSpeed()*(slow>0?.65:1),py=H-70,w=PW();
@@ -112,6 +125,11 @@ function draw(){
   const k0=1+Math.sin(isle.flash*Math.PI)*.18,iw=isle.w*k0,ih=isle.h*k0;
   g.fillStyle='#000';g.beginPath();g.roundRect(isle.x-iw/2,isle.y-ih/2,iw,ih,ih/2);g.fill();
   if(!running)return;
+  if(mode==='dodge'){
+    for(const d of rain)dot(d.x,d.y,9,'#000');
+    if(safe<=0||Math.floor(safe*10)%2){dot(px,H-90,14,'#000');dot(px,H-90,6,'#fff')}
+    g.fillStyle='#000';g.font='700 17px system-ui';g.textBaseline='middle';
+    g.textAlign='left';g.fillText('Time '+Math.floor(time)+' s',14,84);g.textAlign='right';g.fillText('♥'.repeat(Math.max(0,lives)),W-14,84);return}
   for(const k of bricks)box(k.x,k.y,k.w,k.h,k.hp>1?'#000':'#777');
   for(const b of balls){b.trail.forEach(([x,y],i)=>dot(x,y,R*i/11,'#0002'));dot(b.x,b.y,R,'#000')}
   box(px-PW()/2,H-70,PW(),14,'#000');
