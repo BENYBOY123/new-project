@@ -19,7 +19,8 @@ button.alt{background:#eee;color:#000}
 #list{display:flex;flex-direction:column;gap:10px}
 [hidden]{display:none!important}
 #exit{position:fixed;left:14px;top:104px;width:auto;padding:8px 14px;font-size:14px;background:#eee;color:#000}
-#buzz{position:fixed;inset:0}
+*{-webkit-tap-highlight-color:transparent}
+#buzz{position:fixed;inset:0;-webkit-touch-callout:none;outline:0}
 #buzz input{opacity:0;position:absolute;pointer-events:none}
 #exit{z-index:1}
 </style>
