@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Island Games</title>
-<meta name="claude:search" content="Island Games holds five arcade games: Moonbump, Island Rain (dodge falling dots), Catch, Shot (aim and fire) and Pulse (tap in time), plus a relaxing snow screen where snow piles up, reacts to tilting and finger swipes, and can be rolled into snowmen. There is also a rocket landing game steered by tilting the phone. In Moonbump, a paddle-and-ball game, Drag to move the paddle and bounce balls up into a black island-shaped target at the top, in an endless mode or across levels with bricks, moving targets and power-ups. Black on white look, playable by touch or mouse.">
+<meta name="claude:search" content="Island Games holds five arcade games: Moonbump, Island Rain (dodge falling dots), Catch, Shot (aim and fire) and Pulse (tap in time), plus a relaxing snow screen where snow piles up, reacts to tilting and finger swipes, and can be rolled into snowmen. There are also rope swinging, gravity flip, two-player air hockey and fireworks, and a rocket landing game steered by tilting the phone. In Moonbump, a paddle-and-ball game, Drag to move the paddle and bounce balls up into a black island-shaped target at the top, in an endless mode or across levels with bricks, moving targets and power-ups. Black on white look, playable by touch or mouse.">
 <style>
 html,body{margin:0;height:100%;background:#fff;color:#000;font:16px system-ui,sans-serif;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
 canvas{display:block;width:100%;height:100%}
@@ -16,7 +16,8 @@ h1{margin:0;font-size:44px;letter-spacing:-1px}
 p{margin:0;max-width:300px;line-height:1.45}
 button{font:600 17px system-ui,sans-serif;border:0;border-radius:99px;padding:11px 0;width:230px;background:#000;color:#fff}
 button.alt{background:#eee;color:#000}
-#list{display:flex;flex-direction:column;gap:10px}
+#list{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%;max-width:340px}
+#list button{width:100%;font-size:15px;min-height:44px}
 [hidden]{display:none!important}
 #exit{position:fixed;left:14px;top:104px;width:auto;padding:8px 14px;font-size:14px;background:#eee;color:#000}
 *{-webkit-tap-highlight-color:transparent}
@@ -45,6 +46,10 @@ button.alt{background:#eee;color:#000}
     <button id="catch">Catch</button>
     <button id="shot">Shot</button>
     <button id="pulse">Pulse</button>
+    <button id="swing">Swing</button>
+    <button id="flip">Gravity Flip</button>
+    <button id="hockey">Air Hockey</button>
+    <button id="boom">Fireworks</button>
     <button id="snow">Snow</button>
     <button id="fire">Rocket Landing</button>
     <button id="snd" class="alt">Sound: on</button>
@@ -111,7 +116,7 @@ function arcade(dt){
       else if(shot.y<=isle.y+isle.h/2){Math.abs(shot.x-isle.x)<isle.w/2?point():miss();shot=null}}
     items=[gx,bx,by];
   }
-  if(mode==='pulse'){
+  if(mode==='pulse'||mode==='flip'||mode==='boom'){
     ring-=dt*Math.min(260,90+score*8);
     if(ring<-14){miss();ring=150}
   }
@@ -146,14 +151,15 @@ const clamp=v=>Math.max(-1,Math.min(1,v));
 let tilted=false;
 function onTilt(e){if(e.gamma==null)return;tilted=true;tilt={x:clamp(e.gamma/35),y:clamp(e.beta/35)}}
 async function startSnow(){
-  start('snow');tilt={x:0,y:1};finger=null;melt();
+  start('snow');tilt={x:0,y:1};finger=null;storm=0;lastAcc=null;melt();
   flakes=Array.from({length:320},()=>({x:Math.random()*W,y:Math.random()*H,vx:0,vy:0,r:1.5+Math.random()*3.5,p:Math.random()*7}));
-  try{const D=window.DeviceOrientationEvent;if(D&&D.requestPermission&&await D.requestPermission()!=='granted')return;addEventListener('deviceorientation',onTilt)}catch(e){}
+  const ask=(E,n,f)=>{try{if(!E)return;if(!E.requestPermission)return addEventListener(n,f);E.requestPermission().then(x=>{if(x==='granted')addEventListener(n,f)}).catch(()=>{})}catch(e){}};
+  ask(window.DeviceOrientationEvent,'deviceorientation',onTilt);ask(window.DeviceMotionEvent,'devicemotion',onShake);
 }
 function snowStep(dt){
-  time+=dt;const ease=Math.min(1,dt*1.8);
+  time+=dt;storm-=dt;const ease=Math.min(1,dt*1.8),wind=storm>0?Math.sin(time*2.2)*260+180:0;
   for(const f of flakes){
-    f.vx+=(tilt.x*f.r*45+Math.sin(time*1.3+f.p)*18-f.vx)*ease;f.vy+=(tilt.y*f.r*40-f.vy)*ease;
+    f.vx+=(tilt.x*f.r*45+Math.sin(time*1.3+f.p)*18+wind-f.vx)*ease;f.vy+=(tilt.y*f.r*(storm>0?110:40)-f.vy)*ease;
     if(finger){const dx=f.x-finger.x,dy=f.y-finger.y,d=Math.hypot(dx,dy)||1;
       if(d<70){const k=1-d/70;f.vx+=(dx/d*900+finger.vx*4)*k*dt*4;f.vy+=(dy/d*900+finger.vy*4)*k*dt*4}}
     f.x=(f.x+f.vx*dt+W)%W;f.y+=f.vy*dt;
@@ -191,7 +197,9 @@ function drawSnow(){
   for(const b of[...men].sort((a,c)=>c.y-a.y)){
     const{x,y,r}=b;dot(x,y,r,'#eef4fa');g.strokeStyle='#8fa6bd';g.beginPath();g.arc(x,y,r,0,7);g.stroke();
     if(!b.on)continue;
-    if(used.has(b)){for(const k of[-.35,0,.35])dot(x,y+r*k,r*.09,'#000');continue}
+    if(used.has(b)){if(men.some(o=>o.on===b&&!used.has(o))){g.strokeStyle='#6b4226';g.lineWidth=3;g.beginPath();
+      for(const d of[-1,1]){g.moveTo(x+d*r*.9,y-r*.2);g.lineTo(x+d*r*1.8,y-r*.8);g.moveTo(x+d*r*1.5,y-r*.6);g.lineTo(x+d*r*1.85,y-r*.45)}g.stroke();g.lineWidth=2}for(const k of[-.35,0,.35])dot(x,y+r*k,r*.09,'#000');continue}
+    box(x-r*.75,y+r*.68,r*1.5,r*.3,'#e63946');box(x+r*.25,y+r*.8,r*.3,r*.8,'#e63946');
     g.strokeStyle='#000';g.beginPath();g.moveTo(x-r*.6,y-r*.8);g.lineTo(x+r*.6,y-r*.8);g.stroke();
     g.fillStyle='#000';g.fillRect(x-r*.4,y-r*1.45,r*.8,r*.65);
     dot(x-r*.32,y-r*.2,r*.11,'#000');dot(x+r*.32,y-r*.2,r*.11,'#000');
@@ -238,6 +246,121 @@ function drawFire(){
   g.textAlign='left';g.fillText('Landing '+stage,14,84);g.textAlign='right';g.fillText('♥'.repeat(Math.max(0,lives)),W-14,84);
   g.textAlign='center';g.fillText(noteT>0?note:'',W/2,H*.6);if(wait>0){g.fillText('Tap to launch',W/2,H*.6+28);g.fillText('Then tilt to steer onto the island',W/2,H*.6+52)}
 }
+function hud(t){g.fillStyle='#000';g.textBaseline='middle';g.font='700 17px system-ui';g.textAlign='left';g.fillText(t,14,84);g.textAlign='right';g.fillText('♥'.repeat(Math.max(0,lives)),W-14,84)}
+function hint(t,y){g.fillStyle='#000';g.font='600 15px system-ui';g.textAlign='center';g.textBaseline='middle';g.fillText(t,W/2,y)}
+const inPlay=m=>running&&mode===m&&!sideways();
+
+/* Swing: hold to rope onto the nearest hook, let go to fly */
+let hero,hooks=[],rope=null,climb=1;
+function climbSetup(){
+  const top=isle.y+125,bottom=H-190,n=Math.max(3,Math.round((bottom-top)/125)+1),spread=Math.min(W*.3,60+climb*14);
+  hooks=Array.from({length:n},(_,i)=>({x:i===n-1?W/2:W/2+(i%2?1:-1)*spread*(.6+Math.random()*.4),y:bottom+(top-bottom)*i/(n-1)}));
+  hero={x:W/2,y:H-60,vx:0,vy:0,go:false};rope=null}
+addEventListener('pointerdown',()=>{if(!inPlay('swing'))return;hero.go=true;
+  const k=[...hooks].filter(h=>h.y<hero.y-15).sort((a,b)=>Math.hypot(a.x-hero.x,a.y-hero.y)-Math.hypot(b.x-hero.x,b.y-hero.y))[0];
+  if(k){rope={k,len:Math.hypot(k.x-hero.x,k.y-hero.y)};beep(420)}});
+for(const n of['pointerup','pointercancel'])addEventListener(n,()=>{if(inPlay('swing')&&rope){rope=null;hero.vy-=420;beep(520)}});
+function swingStep(dt){
+  isle.flash=Math.max(0,isle.flash-dt*4);noteT-=dt;if(!hero.go)return;
+  for(let i=0;i<3;i++){const h=dt/3,p=hero;p.vy+=700*h;p.x+=p.vx*h;p.y+=p.vy*h;
+    if(rope){rope.len=Math.max(24,rope.len-190*h);const dx=p.x-rope.k.x,dy=p.y-rope.k.y,d=Math.hypot(dx,dy)||1,ux=dx/d,uy=dy/d;
+      if(d>rope.len){p.x=rope.k.x+ux*rope.len;p.y=rope.k.y+uy*rope.len;const out=p.vx*ux+p.vy*uy;if(out>0){p.vx-=out*ux;p.vy-=out*uy}}
+      p.vx*=1-h*.6;p.vy*=1-h*.6}
+    if(p.x<10){p.x=10;p.vx=Math.abs(p.vx)*.6}if(p.x>W-10){p.x=W-10;p.vx=-Math.abs(p.vx)*.6}}
+  if(hero.y<isle.y+isle.h/2+14&&Math.abs(hero.x-isle.x)<isle.w/2+20){isle.flash=1;beep(880,.3);climb++;note='You made it!';noteT=1.4;climbSetup()}
+  else if(hero.y>H+30){lives--;beep(120,.4);if(lives<=0)end('Game over','You reached climb '+climb+'.');else climbSetup()}
+}
+function swingDraw(){
+  if(rope){g.strokeStyle='#000';g.lineWidth=2;g.beginPath();g.moveTo(rope.k.x,rope.k.y);g.lineTo(hero.x,hero.y);g.stroke()}
+  for(const k of hooks){dot(k.x,k.y,9,'#000');dot(k.x,k.y,4,'#fff')}
+  dot(hero.x,hero.y,12,'#e63946');hud('Climb '+climb);
+  if(noteT>0)hint(note,H*.55);else if(!hero.go)hint('Hold to swing, let go to fly',H-110);
+}
+
+/* Gravity Flip */
+let run;
+const floorY=()=>H*.72,ceilY=()=>H*.3;
+function flipInit(){score=0;run={y:floorY()-13,vy:0,dir:1,spikes:[],next:1.2,safe:0,go:false}}
+addEventListener('pointerdown',()=>{if(!inPlay('flip'))return;if(run.go){run.dir*=-1;beep(440)}run.go=true});
+function flipStep(dt){
+  if(!run.go)return;const px0=W*.22,speed=Math.min(420,190+score*7);run.next-=dt;run.safe-=dt;
+  run.vy+=run.dir*3200*dt;run.y+=run.vy*dt;
+  if(run.y>floorY()-13){run.y=floorY()-13;run.vy=0}if(run.y<ceilY()+13){run.y=ceilY()+13;run.vy=0}
+  if(run.next<=0){run.next=(150+Math.random()*130)/speed+.25;run.spikes.push({x:W+20,up:Math.random()<.5})}
+  for(const k of run.spikes){k.x-=speed*dt;
+    const near=k.up?run.y<ceilY()+38:run.y>floorY()-38;
+    if(run.safe<=0&&!k.done&&near&&Math.abs(k.x-px0)<18){k.done=1;run.safe=1;lives--;beep(120,.3)}
+    if(!k.done&&k.x<px0-20){k.done=1;score++;beep(700)}}
+  run.spikes=run.spikes.filter(k=>k.x>-30);
+  if(lives<=0){save.best_flip=Math.max(save.best_flip||0,score);store();end('Game over','Score '+score+'. Best '+save.best_flip+'.')}
+}
+function flipDraw(){
+  g.fillStyle='#000';g.fillRect(0,floorY(),W,4);g.fillRect(0,ceilY()-4,W,4);
+  for(const k of run.spikes){const y=k.up?ceilY():floorY(),s=k.up?1:-1;g.beginPath();g.moveTo(k.x-13,y);g.lineTo(k.x,y+s*30);g.lineTo(k.x+13,y);g.fill()}
+  if(run.safe<=0||Math.floor(run.safe*10)%2)box(W*.22-13,run.y-13,26,26,'#2176d2');
+  hud('Score '+score);if(!run.go){hint('Tap to start',H*.5);hint('Tap again to flip and dodge spikes',H*.5+24)}
+}
+
+/* Air Hockey: bottom player scores on the island, top player scores on the bottom goal */
+let puck,pads,pts,pause=0;
+const padY=i=>i?isle.y+130:H-120,goalY=()=>H-isle.y;
+function serveTo(dir){const a=(Math.random()-.5)*1.1;puck={x:W/2,y:H/2,vx:Math.sin(a)*360,vy:Math.cos(a)*360*dir};pause=1}
+function hockeyInit(){pts=[0,0];pads=[W/2,W/2];serveTo(Math.random()<.5?1:-1)}
+function padMove(e){if(inPlay('hockey'))pads[e.clientY<H/2?1:0]=Math.max(45,Math.min(W-45,e.clientX))}
+addEventListener('pointerdown',padMove);addEventListener('pointermove',padMove);
+function hockeyStep(dt){
+  isle.flash=Math.max(0,isle.flash-dt*4);if(pause>0){pause-=dt;return}
+  for(let s=0;s<3;s++){const p=puck,oy=p.y;p.x+=p.vx*dt/3;p.y+=p.vy*dt/3;
+    if(p.x<10){p.x=10;p.vx=Math.abs(p.vx)}if(p.x>W-10){p.x=W-10;p.vx=-Math.abs(p.vx)}
+    for(const i of[0,1]){const dir=i?-1:1,line=padY(i)-dir*17;
+      if(p.vy*dir>0&&(oy-line)*dir<=0&&(p.y-line)*dir>=0&&Math.abs(p.x-pads[i])<55){
+        const o=Math.max(-1,Math.min(1,(p.x-pads[i])/45)),v=Math.min(720,Math.hypot(p.vx,p.vy)*1.05);p.y=line;p.vx=Math.sin(o)*v;p.vy=-dir*Math.cos(o)*v;beep(330)}}
+    const top=p.y<isle.y+isle.h/2+10,low=p.y>goalY()-isle.h/2-10;
+    if(top&&p.vy<0||low&&p.vy>0){
+      if(Math.abs(p.x-W/2)<isle.w/2){const who=top?0:1;pts[who]++;if(top)isle.flash=1;beep(880,.3);
+        if(pts[who]>=5)end((who?'Top':'Bottom')+' wins!',pts[0]+' to '+pts[1]+'.');else serveTo(who?1:-1);return}
+      p.vy=-p.vy}
+  }
+}
+function hockeyDraw(){
+  box(W/2-isle.w/2,goalY()-isle.h/2,isle.w,isle.h,'#000');g.fillStyle='#ddd';g.fillRect(0,H/2-1,W,2);
+  for(const i of[0,1])box(pads[i]-45,padY(i)-7,90,14,i?'#e63946':'#2176d2');
+  dot(puck.x,puck.y,10,'#000');
+  g.font='700 40px system-ui';g.textAlign='center';g.textBaseline='middle';g.fillStyle='#2176d2';g.fillText(pts[0],W-34,H/2+32);
+  g.save();g.translate(34,H/2-32);g.rotate(Math.PI);g.fillStyle='#e63946';g.fillText(pts[1],0,0);g.restore();
+}
+
+/* Fireworks */
+let ups=[],sparks=[];
+function boomInit(){ups=[];sparks=[]}
+addEventListener('pointerdown',e=>{if(!inPlay('boom')||ups.length>12)return;const y=Math.min(e.clientY,H-120);ups.push({x:e.clientX,y:H,ty:y,v:(H-y)/.7});beep(300,.12)});
+function boomStep(dt){
+  isle.flash=Math.max(0,isle.flash-dt*4);
+  for(const k of ups){k.y-=k.v*dt;if(k.y<=k.ty){k.done=1;beep(140,.25);
+    const c=['#e63946','#f08a24','#e9b10a','#2a9d5c','#2176d2','#8a3ffc','#000'][Math.random()*7|0];
+    for(let i=0;i<70;i++){const a=Math.random()*7,v=40+Math.random()*220;sparks.push({x:k.x,y:k.ty,vx:Math.cos(a)*v,vy:Math.sin(a)*v,l:.8+Math.random()*.7,c})}
+    if(Math.abs(k.x-isle.x)<isle.w&&k.ty<isle.y+90)isle.flash=1}}
+  ups=ups.filter(k=>!k.done);
+  for(const p of sparks){p.vx*=1-dt*1.8;p.vy=p.vy*(1-dt*1.8)+160*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.l-=dt}sparks=sparks.filter(p=>p.l>0);
+}
+function boomDraw(){
+  for(const k of ups){g.fillStyle='#999';g.fillRect(k.x-1.5,k.y,3,24);dot(k.x,k.y,5,'#000')}
+  for(const p of sparks){g.globalAlpha=Math.min(1,p.l*1.6);dot(p.x,p.y,3,p.c)}g.globalAlpha=1;
+  if(!ups.length&&!sparks.length)hint('Tap anywhere for fireworks',H/2);
+}
+
+const EXTRA={
+  swing:{init(){climb=1;climbSetup()},step:swingStep,draw:swingDraw},
+  flip:{init:flipInit,step:flipStep,draw:flipDraw},
+  hockey:{init:hockeyInit,step:hockeyStep,draw:hockeyDraw},
+  boom:{init:boomInit,step:boomStep,draw:boomDraw}};
+for(const m in EXTRA)$(m).onclick=()=>{start(m);noteT=0;EXTRA[m].init()};
+
+/* Snow: shake for a blizzard */
+let storm=0,lastAcc=null;
+function onShake(e){const a=e.accelerationIncludingGravity;if(!a||a.x==null)return;
+  if(lastAcc&&mode==='snow'&&Math.hypot(a.x-lastAcc[0],a.y-lastAcc[1],a.z-lastAcc[2])>18)storm=7;lastAcc=[a.x,a.y,a.z]}
+
 function start(m){mode=m;items=[];shot=null;ring=150;aim=0;rain=[];spawn=.6;time=0;safe=0;level=m==='levels'?save.level:1;score=0;lives=3;px=W/2;setup();running=true;$('menu').hidden=true;beep(520)}
 function page(more){$('list').hidden=!more;$('en').hidden=$('more').hidden=more}
 $('more').onclick=()=>page(true);$('back').onclick=()=>page(false);
@@ -262,6 +385,7 @@ function hitMoon(){
 }
 function step(dt){
   if(sideways())return;
+  if(EXTRA[mode])return EXTRA[mode].step(dt);
   if(mode==='fire')return fireStep(dt);
   if(mode==='snow')return snowStep(dt);
   if(mode==='dodge')return dodge(dt);
@@ -304,6 +428,7 @@ function draw(){
   const k0=1+Math.sin(isle.flash*Math.PI)*.18,iw=isle.w*k0,ih=isle.h*k0;
   g.fillStyle='#000';g.beginPath();g.roundRect(isle.x-iw/2,isle.y-ih/2,iw,ih,ih/2);g.fill();
   if(!running)return;
+  if(EXTRA[mode])return EXTRA[mode].draw();
   if(mode==='fire')return drawFire();
   if(mode==='snow')return drawSnow();
   if(mini(mode))return drawArcade();
