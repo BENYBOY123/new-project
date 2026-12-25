@@ -33,6 +33,7 @@ button.alt{background:var(--soft);color:var(--fg)}
 #opts label{display:flex;flex-direction:column;align-items:center;gap:6px;font-weight:600}
 #opts input{width:100%;height:48px;border:0;padding:0;background:none}
 </style>
+<link rel="manifest" href="./manifest.webmanifest"><meta name="theme-color" content="#111111">
 </head>
 <body>
 <canvas id="c" aria-label="Game field"></canvas>
@@ -575,5 +576,5 @@ function drawParty(){for(const p of party){g.fillStyle=p.c;g.fillRect(p.x,p.y,6,
 function loop(now){$('exit').hidden=!running;$('melt').hidden=!(running&&mode==='snow');$('buzz').hidden=!(opt.vib&&running&&(mode==='shot'||mode==='pulse'));const dt=Math.min(.033,(now-last)/1000);last=now;if(running&&!document.hidden)step(dt);extras(dt);draw();drawParty();requestAnimationFrame(loop)}
 requestAnimationFrame(loop);
 </script>
-</body>
+<script>if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("./sw.js").catch(function(error){console.error("Offline support registration failed:",error)})})}</script></body>
 </html>
