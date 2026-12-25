@@ -415,22 +415,23 @@ addEventListener('pointerdown',e=>{if(inPlay('sling')&&!sl.ball)sl.pull={x:e.cli
 addEventListener('pointermove',e=>{if(inPlay('sling')&&sl.pull){const dx=e.clientX-sl.pull.sx,dy=e.clientY-sl.pull.sy,k=Math.min(1,140/(Math.hypot(dx,dy)||1));sl.pull.x=W/2+dx*k;sl.pull.y=slY()+dy*k}});
 addEventListener('pointerup',()=>{if(!inPlay('sling')||!sl.pull)return;const v=vel();if(v.vy<-150){sl.ball={x:W/2,y:slY(),...v};beep(520)}sl.pull=null});
 addEventListener('pointercancel',()=>{if(sl)sl.pull=null});
-const barX=()=>W/2+Math.sin(sl.t*1.6)*(W/2-55),barY=()=>H*.38;
+/* bar 0 from 1 point, bar 1 from 4; both get wider and faster */
+const barW=()=>Math.min(70,38+score*5),bars=()=>(score>=4?[0,1]:score>=1?[0]:[]).map(i=>({x:W/2+Math.sin(sl.t*(i?-2.1:1.6)+i*2)*Math.max(20,W/2-barW()),y:H*(i?.24:.4)}));
 function slingStep(dt){
-  isle.flash=Math.max(0,isle.flash-dt*4);sl.t+=dt;const b=sl.ball;if(!b)return;
+  isle.flash=Math.max(0,isle.flash-dt*4);sl.t+=dt*(1+Math.min(score,10)*.25);const b=sl.ball;if(!b)return;
   for(let i=0;i<4&&sl.ball;i++){const h=dt/4;b.vy+=900*h;b.x+=b.vx*h;b.y+=b.vy*h;
     if(b.x<10){b.x=10;b.vx=Math.abs(b.vx)}if(b.x>W-10){b.x=W-10;b.vx=-Math.abs(b.vx)}
-    if(score>=3&&Math.abs(b.y-barY())<16&&Math.abs(b.x-barX())<50){b.vy=Math.abs(b.vy);b.y=barY()+16}
+    for(const k of bars())if(Math.abs(b.y-k.y)<16&&Math.abs(b.x-k.x)<barW()+8){b.vy=Math.abs(b.vy);b.y=k.y+16}
     if(Math.abs(b.x-isle.x)<isle.w/2+8&&Math.abs(b.y-isle.y)<isle.h/2+8){score++;isle.flash=1;beep(880,.2);sl.ball=null}
     else if(b.y>H+20||b.y<-40){lives--;beep(120,.3);sl.ball=null}}
   if(lives<=0)finish('sling')
 }
 function slingDraw(){
-  if(score>=3)box(barX()-42,barY()-7,84,14,'#777');
+  for(const k of bars())box(k.x-barW(),k.y-7,barW()*2,14,'#777');
   const p=sl.ball||sl.pull||{x:W/2,y:slY()};
   if(!sl.ball){g.strokeStyle='#6b4226';g.lineWidth=4;g.beginPath();g.moveTo(W/2-32,slY());g.lineTo(p.x,p.y);g.lineTo(W/2+32,slY());g.stroke()}
   dot(W/2-32,slY(),6,'#000');dot(W/2+32,slY(),6,'#000');dot(p.x,p.y,11,'#8a3ffc');
-  if(sl.pull){const v=vel();for(let t=.05;t<.35;t+=.05)dot(W/2+v.vx*t,slY()+v.vy*t+450*t*t,3,'#999')}
+  if(sl.pull){const v=vel();for(let t=.05;t<.35-score*.06;t+=.05)dot(W/2+v.vx*t,slY()+v.vy*t+450*t*t,3,'#999')}
   hud('Score '+score);if(!score&&!sl.pull&&!sl.ball)hint('Pull back and let go',H-70);
 }
 
