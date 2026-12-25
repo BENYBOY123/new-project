@@ -6,27 +6,32 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Island Games</title>
-<meta name="claude:search" content="Island Games holds five arcade games: Moonbump, Island Rain (dodge falling dots), Catch, Shot (aim and fire) and Pulse (tap in time), plus a relaxing snow screen where snow piles up, reacts to tilting and finger swipes, and can be rolled into snowmen. There are also rope swinging, gravity flip, two-player air hockey, fireworks, present dropping, block stacking, platform hopping and a slingshot, and a rocket landing game steered by tilting the phone. In Moonbump, a paddle-and-ball game, Drag to move the paddle and bounce balls up into a black island-shaped target at the top, in an endless mode or across levels with bricks, moving targets and power-ups. Black on white look, playable by touch or mouse.">
+<meta name="claude:search" content="Island Games holds five arcade games: Moonbump, Island Rain (dodge falling dots), Catch, Shot (aim and fire) and Pulse (tap in time), plus a relaxing snow screen where snow piles up, reacts to tilting and finger swipes, and can be rolled into snowmen. There are also rope swinging, gravity flip, two-player air hockey, fireworks, block stacking, platform hopping and a slingshot, and a rocket landing game steered by tilting the phone. In Moonbump, a paddle-and-ball game, Drag to move the paddle and bounce balls up into a black island-shaped target at the top, in an endless mode or across levels with bricks, moving targets and power-ups. Black on white look, playable by touch or mouse.">
 <style>
-html,body{margin:0;height:100%;background:#fff;color:#000;font:16px system-ui,sans-serif;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+:root{--bg:#ffffff;--fg:#000000;--soft:color-mix(in srgb,var(--fg) 10%,var(--bg))}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:16px system-ui,sans-serif;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
 canvas{display:block;width:100%;height:100%}
-#menu{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:24px;text-align:center;background:#fff}
+#menu{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:24px;text-align:center;background:var(--bg)}
 #menu[hidden]{display:none}
 h1{margin:0;font-size:44px;letter-spacing:-1px}
 p{margin:0;max-width:300px;line-height:1.45}
-button{font:600 17px system-ui,sans-serif;border:0;border-radius:99px;padding:11px 0;width:230px;background:#000;color:#fff}
-button.alt{background:#eee;color:#000}
+button{font:600 17px system-ui,sans-serif;border:0;border-radius:99px;padding:11px 0;width:230px;background:var(--fg);color:var(--bg)}
+button.alt{background:var(--soft);color:var(--fg)}
 #list{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%;max-width:340px}
 #list button{width:100%;font-size:15px;min-height:44px}
 [hidden]{display:none!important}
-#exit{position:fixed;left:14px;top:104px;width:auto;padding:8px 14px;font-size:14px;background:#eee;color:#000}
+#exit{position:fixed;left:14px;top:104px;width:auto;padding:8px 14px;font-size:14px;background:var(--soft);color:var(--fg)}
 *{-webkit-tap-highlight-color:transparent}
 #buzz{position:fixed;inset:0;-webkit-touch-callout:none;outline:0}
 #buzz input{opacity:0;position:absolute;pointer-events:none}
 #exit{z-index:1}
-#melt{position:fixed;right:14px;top:104px;width:auto;padding:8px 14px;font-size:14px;background:#eee;color:#000;z-index:1}
-#turn{display:none;position:fixed;inset:0;z-index:5;background:#fff;align-items:center;justify-content:center;padding:32px;text-align:center;font-weight:600}
+#melt{position:fixed;right:14px;top:104px;width:auto;padding:8px 14px;font-size:14px;background:var(--soft);color:var(--fg);z-index:1}
+#turn{display:none;position:fixed;inset:0;z-index:5;background:var(--bg);align-items:center;justify-content:center;padding:32px;text-align:center;font-weight:600}
 @media (orientation:landscape) and (pointer:coarse){#turn{display:flex}}
+#opts{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%;max-width:340px}
+#opts button{width:100%;font-size:15px;min-height:44px}
+#opts label{display:flex;flex-direction:column;align-items:center;gap:6px;font-weight:600}
+#opts input{width:100%;height:48px;border:0;padding:0;background:none}
 </style>
 </head>
 <body>
@@ -40,7 +45,9 @@ button.alt{background:#eee;color:#000}
   <p id="msg">Hit the island.</p>
   <button id="en">Bounce endless</button>
   <button id="more" class="alt">More games</button>
+  <button id="set" class="alt">Settings</button>
   <div id="list" hidden>
+    <button id="el">Bounce endless</button>
     <button id="lv">Bounce level 1</button>
     <button id="dg">Island Rain: dodge</button>
     <button id="catch">Catch</button>
@@ -50,14 +57,20 @@ button.alt{background:#eee;color:#000}
     <button id="flip">Gravity Flip</button>
     <button id="hockey">Air Hockey</button>
     <button id="boom">Fireworks</button>
-    <button id="santa">Santa Drop</button>
     <button id="stack">Island Stack</button>
     <button id="hop">Sky Hopper</button>
     <button id="sling">Slingshot</button>
     <button id="snow">Snow</button>
     <button id="fire">Rocket Landing</button>
-    <button id="snd" class="alt">Sound: on</button>
     <button id="back" class="alt">Back</button>
+  </div>
+  <div id="opts" hidden>
+    <button id="light" class="alt">Light</button><button id="dark" class="alt">Dark</button>
+    <label>Background<input type="color" id="cbg" value="#ffffff"></label>
+    <label>Shapes<input type="color" id="cfg" value="#000000"></label>
+    <button id="confetti" class="alt"></button><button id="shake" class="alt"></button>
+    <button id="rainbow" class="alt"></button><button id="vib" class="alt"></button>
+    <button id="snd" class="alt">Sound: on</button><button id="done">Back</button>
   </div>
 </div>
 <script>
@@ -120,7 +133,7 @@ function arcade(dt){
       else if(shot.y<=isle.y+isle.h/2){Math.abs(shot.x-isle.x)<isle.w/2?point():miss();shot=null}}
     items=[gx,bx,by];
   }
-  if(mode==='pulse'||mode==='flip'||mode==='boom'||mode==='swing'||mode==='fire'||mode==='santa'||mode==='stack'){
+  if(mode==='pulse'||mode==='flip'||mode==='boom'||mode==='swing'||mode==='fire'||mode==='stack'){
     ring-=dt*Math.min(260,90+score*8);
     if(ring<-14){miss();ring=150}
   }
@@ -353,46 +366,27 @@ function boomDraw(){
   if(!ups.length&&!sparks.length)hint('Tap anywhere for fireworks',H/2);
 }
 
-/* Santa Drop: tap to drop presents down chimneys */
-let sled;
-const sledY=()=>isle.y+150;
-function santaInit(){score=0;sled={gifts:[],roofs:[],next:0}}
-addEventListener('pointerdown',()=>{if(!inPlay('santa')||sled.gifts.length>1)return;sled.gifts.push({x:W*.25,y:sledY()+14,vy:0});beep(520)});
-function santaStep(dt){
-  const v=Math.min(260,110+score*7),roof=H-130;sled.next-=dt;
-  if(sled.next<=0){sled.next=(190+Math.random()*130)/v;sled.roofs.push({x:W+40,full:false})}
-  for(const k of sled.roofs)k.x-=v*dt;sled.roofs=sled.roofs.filter(k=>k.x>-50);
-  for(const p of sled.gifts){const oy=p.y;p.vy+=900*dt;p.y+=p.vy*dt;
-    if(oy<roof&&p.y>=roof){const k=sled.roofs.find(k=>Math.abs(k.x-p.x)<26&&!k.full);if(k){k.full=true;p.done=1;score++;beep(880,.15)}}
-    if(!p.done&&p.y>H-60){p.done=1;lives--;beep(120,.3)}}
-  sled.gifts=sled.gifts.filter(p=>!p.done);
-  if(lives<=0)finish('santa')
-}
 function finish(m){const k='best_'+m;save[k]=Math.max(save[k]||0,score);store();end('Game over','Score '+score+'. Best '+save[k]+'.')}
-function santaDraw(){
-  const x=W*.25,y=sledY();
-  box(x-24,y-4,40,14,'#e63946');dot(x-8,y-10,8,'#e63946');dot(x-8,y-19,4,'#000');box(x-26,y+11,48,3,'#000');dot(x+32,y+2,6,'#6b4226');dot(x+38,y-4,3,'#e63946');
-  for(const k of sled.roofs){g.fillStyle='#000';g.fillRect(k.x-42,H-70,84,70);g.fillStyle='#e63946';g.fillRect(k.x-22,H-130,44,60);box(k.x-27,H-134,54,9,k.full?'#2a9d5c':'#000')}
-  for(const p of sled.gifts){g.fillStyle='#2a9d5c';g.fillRect(p.x-9,p.y-9,18,18);g.fillStyle='#e63946';g.fillRect(p.x-2,p.y-9,4,18)}
-  hud('Score '+score);if(!score&&!sled.gifts.length)hint('Tap to drop a present down a chimney',H*.5);
-}
-
 /* Island Stack: tap to drop blocks until the tower reaches the island */
 let tower;
 const BH=30;
-function newTower(){tower.blocks=[{x:W/2-80,w:160}];tower.t=0;tower.x=0;tower.w=160}
-function stackInit(){score=0;tower={lvl:1};newTower()}
+function newTower(){tower.blocks=[{x:W/2-80,w:160}];tower.t=0;tower.x=0;tower.w=160;delete tower.fall}
+function stackInit(){score=0;lives=0;tower={lvl:1};newTower()}
 const blockY=i=>H-40-(i+1)*BH;
-addEventListener('pointerdown',()=>{if(!inPlay('stack'))return;const top=tower.blocks.at(-1),a=Math.max(top.x,tower.x),z=Math.min(top.x+top.w,tower.x+tower.w);
-  if(z-a<6){lives--;beep(120,.3);if(lives<=0)finish('stack');return}
+addEventListener('pointerdown',()=>{if(!inPlay('stack')||tower.fall!==undefined)return;const top=tower.blocks.at(-1),a=Math.max(top.x,tower.x),z=Math.min(top.x+top.w,tower.x+tower.w);
+  if(z-a<22){tower.dir=tower.x+tower.w/2<top.x+top.w/2?-1:1;tower.blocks.push({x:tower.x,w:tower.w});tower.fall=0;beep(120,.6);return}
   if(Math.abs(tower.x-top.x)<6)tower.blocks.push({x:top.x,w:tower.w});else{tower.blocks.push({x:a,w:z-a});tower.w=z-a}
   score++;beep(400+tower.blocks.length*30);
   if(blockY(tower.blocks.length-1)-BH<isle.y+isle.h/2){isle.flash=1;beep(880,.3);tower.lvl++;note='You reached the island!';noteT=1.6;newTower()}});
-function stackStep(dt){isle.flash=Math.max(0,isle.flash-dt*4);noteT-=dt;tower.t+=dt*(1.6+tower.lvl*.35);tower.x=(Math.sin(tower.t)+1)/2*(W-tower.w)}
+function stackStep(dt){isle.flash=Math.max(0,isle.flash-dt*4);noteT-=dt;
+  if(tower.fall!==undefined){tower.fall+=dt;if(tower.fall>1.4)finish('stack');return}
+  tower.t+=dt*(1.6+tower.lvl*.35);tower.x=(Math.sin(tower.t)+1)/2*(W-tower.w)}
 function stackDraw(){
-  tower.blocks.forEach((b,i)=>box(b.x,blockY(i)+1,b.w,BH-2,i%2?'#777':'#000'));
-  box(tower.x,blockY(tower.blocks.length)+1,tower.w,BH-2,'#2176d2');hud('Tower '+tower.lvl+'  ·  '+score);
-  if(noteT>0)hint(note,H*.3);else if(!score)hint('Tap to drop the block',H*.4);
+  const f=tower.fall,base=tower.blocks[0],px0=tower.dir>0?base.x+base.w:base.x;g.save();
+  if(f!==undefined){g.translate(px0,H-40);g.rotate(tower.dir*Math.min(1.5,f*f*1.3));g.translate(-px0,40-H)}
+  tower.blocks.forEach((b,i)=>box(b.x,blockY(i)+1,b.w,BH-2,i%2?'#777':'#000'));g.restore();
+  if(f===undefined)box(tower.x,blockY(tower.blocks.length)+1,tower.w,BH-2,'#2176d2');hud('Tower '+tower.lvl+'  ·  '+score);
+  if(noteT>0)hint(note,H*.3);else if(!score&&f===undefined)hint('Tap to drop the block',H*.4);
 }
 
 /* Sky Hopper: tilt (or drag) to bounce up platforms */
@@ -441,7 +435,6 @@ function slingDraw(){
 }
 
 const EXTRA={
-  santa:{init:santaInit,step:santaStep,draw:santaDraw},
   stack:{init:stackInit,step:stackStep,draw:stackDraw},
   hop:{init:hopInit,step:hopStep,draw:hopDraw},
   sling:{init:slingInit,step:slingStep,draw:slingDraw},
@@ -457,11 +450,13 @@ function onShake(e){const a=e.accelerationIncludingGravity;if(!a||a.x==null)retu
   if(lastAcc&&mode==='snow'&&Math.hypot(a.x-lastAcc[0],a.y-lastAcc[1],a.z-lastAcc[2])>18)storm=7;lastAcc=[a.x,a.y,a.z]}
 
 function start(m){mode=m;items=[];shot=null;ring=150;aim=0;rain=[];spawn=.6;time=0;safe=0;level=m==='levels'?save.level:1;score=0;lives=3;px=W/2;setup();running=true;$('menu').hidden=true;beep(520)}
-function page(more){$('list').hidden=!more;$('en').hidden=$('more').hidden=more}
+let again=null;
+function restart(m){if(m==='fire')return startFire();start(m);if(EXTRA[m]){noteT=0;EXTRA[m].init()}if(m==='snow')startSnow()}
+function page(more,opts){$('list').hidden=!more;$('opts').hidden=!opts;$('en').hidden=$('more').hidden=$('set').hidden=!!(more||opts)}
 $('more').onclick=()=>page(true);$('back').onclick=()=>page(false);
-function end(title,msg){page(false);running=false;$('title').textContent=title;$('msg').textContent=msg;$('lv').textContent='Bounce level '+save.level;$('menu').hidden=false}
+function end(title,msg){page(false);again=mode;$('en').textContent=title==='Level clear!'?'Next level':'Replay';running=false;$('title').textContent=title;$('msg').textContent=msg;$('lv').textContent='Bounce level '+save.level;$('menu').hidden=false}
 $('lv').textContent='Bounce level '+save.level;
-$('lv').onclick=()=>start('levels');$('en').onclick=()=>start('endless');$('snow').onclick=startSnow;$('fire').onclick=startFire;$('dg').onclick=()=>start('dodge');for(const m in HOW)$(m).onclick=()=>start(m);
+$('lv').onclick=()=>start('levels');$('el').onclick=()=>start('endless');$('en').onclick=()=>again?restart(again):start('endless');$('snow').onclick=startSnow;$('fire').onclick=startFire;$('dg').onclick=()=>start('dodge');for(const m in HOW)$(m).onclick=()=>start(m);
 $('snd').onclick=()=>{sound=!sound;$('snd').textContent='Sound: '+(sound?'on':'off')};
 const move=e=>{if(running)px=Math.max(30,Math.min(W-30,e.clientX))};
 addEventListener('pointermove',move);addEventListener('pointerdown',move);
@@ -521,7 +516,7 @@ const box=(x,y,w,h,c)=>{g.fillStyle=c;g.beginPath();g.roundRect(x,y,w,h,Math.min
 function draw(){
   g.clearRect(0,0,W,H);
   const k0=1+Math.sin(isle.flash*Math.PI)*.18,iw=isle.w*k0,ih=isle.h*k0;
-  g.fillStyle='#000';g.beginPath();g.roundRect(isle.x-iw/2,isle.y-ih/2,iw,ih,ih/2);g.fill();
+  const o=opt.fg==='#000000'&&!opt.rainbow?0:3;g.fillStyle='#000';g.beginPath();g.roundRect(isle.x-iw/2-o,isle.y-ih/2-o,iw+o*2,ih+o*2,ih/2+o);g.fill();
   if(!running)return;
   if(EXTRA[mode])return EXTRA[mode].draw();
   if(mode==='fire')return drawFire();
@@ -546,8 +541,37 @@ function draw(){
 }
 let last=0;
 $('exit').addEventListener('pointerdown',e=>e.stopPropagation());
-$('exit').onclick=()=>{end('Island Games','Pick a game.');page(true)};
-function loop(now){$('exit').hidden=!running;$('melt').hidden=!(running&&mode==='snow');$('buzz').hidden=!(running&&(mode==='shot'||mode==='pulse'));const dt=Math.min(.033,(now-last)/1000);last=now;if(running&&!document.hidden)step(dt);draw();requestAnimationFrame(loop)}
+$('exit').onclick=()=>{end('Island Games','Pick a game.');again=null;$('en').textContent='Bounce endless';page(true)};
+const opt=save.opt=Object.assign({bg:'#ffffff',fg:'#000000',confetti:true,shake:false,rainbow:false,vib:true},save.opt);
+const rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+const mix=t=>{const a=rgb(opt.bg),b=rgb(opt.fg);return'#'+a.map((v,i)=>Math.round(v+(b[i]-v)*t).toString(16).padStart(2,'0')).join('')};
+let hue=0;
+function themed(c){const ink=opt.rainbow?'hsl('+hue+' 80% 50%)':opt.fg;
+  if(c==='#000')return ink;if(c==='#fff')return opt.bg;if(c==='#0002')return mix(.15);
+  if(c==='#eee'||c==='#ddd'||c==='#dfe9f3'||c==='#eef4fa')return mix(.1);
+  if(c==='#777'||c==='#999'||c==='#8fa6bd')return mix(.5);return c}
+for(const p of['fillStyle','strokeStyle']){const d=Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype,p);
+  Object.defineProperty(g,p,{configurable:true,get(){return d.get.call(g)},set(v){d.set.call(g,themed(v))}})}
+function look(){const c=document.documentElement.style;c.setProperty('--bg',opt.bg);c.setProperty('--fg',opt.fg);$('cbg').value=opt.bg;$('cfg').value=opt.fg;
+  for(const[k,n]of[['confetti','Confetti'],['shake','Screen shake'],['rainbow','Rainbow'],['vib','Vibration']])$(k).textContent=n+': '+(opt[k]?'on':'off');store()}
+function colors(bg,fg){const a=rgb(bg),b=rgb(fg);if(Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2])<90){$('msg').textContent='Those colors are too alike to see. Try another.';return look()}
+  opt.bg=bg;opt.fg=fg;$('msg').textContent='Make it yours.';look()}
+$('set').onclick=()=>{page(false,true);$('title').textContent='Settings';$('msg').textContent='Make it yours.'};
+$('done').onclick=()=>{page(false);$('title').textContent='Island Games';$('msg').textContent='Hit the island.'};
+$('light').onclick=()=>colors('#ffffff','#000000');$('dark').onclick=()=>colors('#000000','#ffffff');
+$('cbg').oninput=e=>colors(e.target.value,opt.fg);$('cfg').oninput=e=>colors(opt.bg,e.target.value);
+for(const k of['confetti','shake','rainbow','vib'])$(k).onclick=()=>{opt[k]=!opt[k];look()};
+look();
+let party=[],was=0;
+function extras(dt){
+  hue=(hue+dt*60)%360;
+  if(opt.confetti&&running&&isle.flash>was+.3)for(let i=0;i<30;i++)party.push({x:isle.x+(Math.random()-.5)*120,y:isle.y+24,vx:(Math.random()-.5)*260,vy:Math.random()*120,l:1.2,c:'hsl('+Math.random()*360+' 85% 55%)'});
+  was=isle.flash;
+  for(const p of party){p.vy+=300*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.l-=dt}party=party.filter(p=>p.l>0);
+  cv.style.transform=opt.shake&&running&&isle.flash>.4?'translate('+(Math.random()*10-5)+'px,'+(Math.random()*10-5)+'px)':'';
+}
+function drawParty(){for(const p of party){g.fillStyle=p.c;g.fillRect(p.x,p.y,6,9)}}
+function loop(now){$('exit').hidden=!running;$('melt').hidden=!(running&&mode==='snow');$('buzz').hidden=!(opt.vib&&running&&(mode==='shot'||mode==='pulse'));const dt=Math.min(.033,(now-last)/1000);last=now;if(running&&!document.hidden)step(dt);extras(dt);draw();drawParty();requestAnimationFrame(loop)}
 requestAnimationFrame(loop);
 </script>
 </body>
