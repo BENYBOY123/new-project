@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Island Games</title>
-<meta name="claude:search" content="Island Games holds five arcade games: Moonbump, Island Rain (dodge falling dots), Catch, Shot (aim and fire) and Pulse (tap in time), plus a relaxing snow screen where snow piles up, reacts to tilting and finger swipes, and can be rolled into snowmen. There are also rope swinging, gravity flip, two-player air hockey, fireworks, block stacking, platform hopping and a slingshot, and a rocket landing game steered by tilting the phone. In Moonbump, a paddle-and-ball game, Drag to move the paddle and bounce balls up into a black island-shaped target at the top, in an endless mode or across levels with bricks, moving targets and power-ups. Black on white look, playable by touch or mouse.">
+<meta name="claude:search" content="Island Games includes Moonbump, Island Rain, Air Hockey against a bot or a second player, Memory Match, Orbit Guard, Snow, Swing, Gravity Flip, Fireworks, Island Stack, Sky Hopper, Slingshot and Rocket Landing.">
 <style>
 :root{--bg:#ffffff;--fg:#000000;--soft:color-mix(in srgb,var(--fg) 10%,var(--bg))}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:16px system-ui,sans-serif;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
@@ -18,7 +18,13 @@ p{margin:0;max-width:300px;line-height:1.45}
 button{font:600 17px system-ui,sans-serif;border:0;border-radius:99px;padding:11px 0;width:230px;background:var(--fg);color:var(--bg)}
 button.alt{background:var(--soft);color:var(--fg)}
 #list{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%;max-width:340px}
+#list{max-height:54vh;overflow-y:auto;overscroll-behavior:contain}
 #list button{width:100%;font-size:15px;min-height:44px}
+#hockey-setup{display:flex;flex-direction:column;align-items:center;gap:10px;width:100%;max-width:340px}
+#hockey-setup button{width:100%;min-height:44px}
+#hockey-setup label{display:flex;flex-direction:column;align-items:center;width:100%;gap:4px;font-weight:600}
+#hockey-difficulty{width:90%;accent-color:var(--fg)}
+#hockey-difficulty-label{font-weight:700}
 [hidden]{display:none!important}
 #exit{position:fixed;left:14px;top:104px;width:auto;padding:8px 14px;font-size:14px;background:var(--soft);color:var(--fg)}
 *{-webkit-tap-highlight-color:transparent}
@@ -57,6 +63,8 @@ button.alt{background:var(--soft);color:var(--fg)}
     <button id="swing">Swing</button>
     <button id="flip">Gravity Flip</button>
     <button id="hockey">Air Hockey</button>
+    <button id="memory">Memory Match</button>
+    <button id="orbit">Orbit Guard</button>
     <button id="boom">Fireworks</button>
     <button id="stack">Island Stack</button>
     <button id="hop">Sky Hopper</button>
@@ -64,6 +72,16 @@ button.alt{background:var(--soft);color:var(--fg)}
     <button id="snow">Snow</button>
     <button id="fire">Rocket Landing</button>
     <button id="back" class="alt">Back</button>
+  </div>
+  <div id="hockey-setup" hidden>
+    <p>Move your mallet anywhere on your side.</p>
+    <label>Bot difficulty
+      <input id="hockey-difficulty" type="range" min="0" max="3" step="1" value="1" aria-label="Bot difficulty">
+      <span id="hockey-difficulty-label">Medium</span>
+    </label>
+    <button id="play-bot">Play vs Bot</button>
+    <button id="play-local" class="alt">Two Players</button>
+    <button id="hockey-back" class="alt">Back</button>
   </div>
   <div id="opts" hidden>
     <button id="light" class="alt">Light</button><button id="dark" class="alt">Dark</button>
@@ -319,33 +337,102 @@ function flipDraw(){
   hud('Score '+score);if(!run.go){hint('Tap to start',H*.5);hint('Tap again to flip and dodge spikes',H*.5+24)}
 }
 
-/* Air Hockey: bottom player scores on the island, top player scores on the bottom goal */
-let puck,pads,pts,pause=0;
-const padY=i=>i?isle.y+130:H-120,goalY=()=>H-isle.y;
+/* Air Hockey */
+let puck,pads,pts,pause=0,hockeyOpponent='bot',hockeyDifficulty=1,hockeyBot,padOwners=new Map();
+const goalY=()=>H-isle.y,puckR=10,padR=22;
+const BOT_LEVELS=[
+  {name:'Easy',speed:190,think:.48,noise:68},
+  {name:'Medium',speed:350,think:.27,noise:34},
+  {name:'Hard',speed:590,think:.12,noise:10},
+  {name:'Impossible',speed:1100,think:.045,noise:0}
+];
+function padBounds(i){return i===1
+  ?{minY:isle.y+isle.h/2+34,maxY:H/2-padR-8}
+  :{minY:H/2+padR+8,maxY:goalY()-isle.h/2-padR-8}}
+function makePad(i){const b=padBounds(i);return{x:W/2,y:i===1?b.minY+24:b.maxY-24,vx:0,vy:0,t:0}}
 function serveTo(dir){const a=(Math.random()-.5)*1.1;puck={x:W/2,y:H/2,vx:Math.sin(a)*360,vy:Math.cos(a)*360*dir};pause=1}
-function hockeyInit(){pts=[0,0];pads=[W/2,W/2];serveTo(Math.random()<.5?1:-1)}
-function padMove(e){if(inPlay('hockey'))pads[e.clientY<H/2?1:0]=Math.max(45,Math.min(W-45,e.clientX))}
-addEventListener('pointerdown',padMove);addEventListener('pointermove',padMove);
+function hockeyInit(){pts=[0,0];pads=[makePad(0),makePad(1)];padOwners.clear();hockeyBot={timer:0,x:W/2,y:pads[1].y};serveTo(Math.random()<.5?1:-1)}
+function setPad(i,e,teleport=false){
+  const pad=pads[i],b=padBounds(i),x=Math.max(padR+4,Math.min(W-padR-4,e.clientX)),y=Math.max(b.minY,Math.min(b.maxY,e.clientY));
+  if(!teleport){const dt=Math.max(.012,(e.timeStamp-pad.t)/1000);pad.vx=Math.max(-1000,Math.min(1000,(x-pad.x)/dt));pad.vy=Math.max(-1000,Math.min(1000,(y-pad.y)/dt))}
+  else pad.vx=pad.vy=0;
+  pad.x=x;pad.y=y;pad.t=e.timeStamp;
+}
+function padDown(e){
+  if(!inPlay('hockey'))return;
+  const i=e.clientY<H/2?1:0;
+  if(hockeyOpponent==='bot'&&i===1)return;
+  padOwners.set(e.pointerId,i);setPad(i,e,true);
+}
+function padMove(e){const i=padOwners.get(e.pointerId);if(i!==undefined&&inPlay('hockey'))setPad(i,e)}
+function padUp(e){padOwners.delete(e.pointerId)}
+addEventListener('pointerdown',padDown);addEventListener('pointermove',padMove);
+addEventListener('pointerup',padUp);addEventListener('pointercancel',padUp);
+function reflectX(x){const span=Math.max(1,W-20),period=span*2;let v=(x-10)%period;if(v<0)v+=period;return 10+(v<=span?v:period-v)}
+function moveBot(dt){
+  if(hockeyOpponent!=='bot')return;
+  const cfg=BOT_LEVELS[hockeyDifficulty],bounds=padBounds(1);hockeyBot.timer-=dt;
+  if(hockeyBot.timer<=0){
+    hockeyBot.timer=cfg.think;let x=W/2,y=bounds.minY+22;
+    if(puck.vy<0){
+      y=Math.max(bounds.minY,Math.min(bounds.maxY,puck.y-36));
+      const hitTime=Math.max(0,(y-puck.y)/puck.vy);
+      x=reflectX(puck.x+puck.vx*hitTime);
+    }else x=W/2+(puck.x-W/2)*.18;
+    hockeyBot.x=Math.max(padR+4,Math.min(W-padR-4,x+(Math.random()-.5)*cfg.noise));
+    hockeyBot.y=y;
+  }
+  const pad=pads[1],dx=hockeyBot.x-pad.x,dy=hockeyBot.y-pad.y,d=Math.hypot(dx,dy);
+  if(d>0){
+    const step=Math.min(d,cfg.speed*dt),ox=pad.x,oy=pad.y;
+    pad.x+=dx/d*step;pad.y+=dy/d*step;
+    pad.vx=(pad.x-ox)/dt;pad.vy=(pad.y-oy)/dt;
+  }
+}
 function hockeyStep(dt){
-  isle.flash=Math.max(0,isle.flash-dt*4);if(pause>0){pause-=dt;return}
-  for(let s=0;s<3;s++){const p=puck,oy=p.y;p.x+=p.vx*dt/3;p.y+=p.vy*dt/3;
-    if(p.x<10){p.x=10;p.vx=Math.abs(p.vx)}if(p.x>W-10){p.x=W-10;p.vx=-Math.abs(p.vx)}
-    for(const i of[0,1]){const dir=i?-1:1,line=padY(i)-dir*17;
-      if(p.vy*dir>0&&(oy-line)*dir<=0&&(p.y-line)*dir>=0&&Math.abs(p.x-pads[i])<55){
-        const o=Math.max(-1,Math.min(1,(p.x-pads[i])/45)),v=Math.min(720,Math.hypot(p.vx,p.vy)*1.05);p.y=line;p.vx=Math.sin(o)*v;p.vy=-dir*Math.cos(o)*v;beep(330)}}
+  isle.flash=Math.max(0,isle.flash-dt*4);
+  for(const pad of pads){pad.vx*=Math.exp(-4*dt);pad.vy*=Math.exp(-4*dt)}
+  moveBot(dt);
+  if(pause>0){pause-=dt;return}
+  for(let s=0;s<3;s++){
+    const p=puck;p.x+=p.vx*dt/3;p.y+=p.vy*dt/3;
+    if(p.x<puckR){p.x=puckR;p.vx=Math.abs(p.vx)}if(p.x>W-puckR){p.x=W-puckR;p.vx=-Math.abs(p.vx)}
+    for(const pad of pads){
+      let dx=p.x-pad.x,dy=p.y-pad.y,d=Math.hypot(dx,dy)||.001;
+      if(d<padR+puckR){
+        const nx=dx/d,ny=dy/d;p.x=pad.x+nx*(padR+puckR);p.y=pad.y+ny*(padR+puckR);
+        const approach=(p.vx-pad.vx)*nx+(p.vy-pad.vy)*ny;
+        if(approach<0){
+          p.vx-=2*approach*nx;p.vy-=2*approach*ny;
+          p.vx+=pad.vx*.28;p.vy+=pad.vy*.28;
+          const speed=Math.hypot(p.vx,p.vy);if(speed>760){p.vx*=760/speed;p.vy*=760/speed}
+          beep(330);
+        }
+      }
+    }
     const top=p.y<isle.y+isle.h/2+10,low=p.y>goalY()-isle.h/2-10;
     if(top&&p.vy<0||low&&p.vy>0){
       if(Math.abs(p.x-W/2)<isle.w/2){const who=top?0:1;pts[who]++;if(top)isle.flash=1;beep(880,.3);
-        if(pts[who]>=5)end((who?'Top':'Bottom')+' wins!',pts[0]+' to '+pts[1]+'.');else serveTo(who?1:-1);return}
-      p.vy=-p.vy}
+        if(pts[who]>=5){const winner=who?(hockeyOpponent==='bot'?'Bot':'Top'):'Bottom';end(winner+' wins!',pts[0]+' to '+pts[1]+'.')}else serveTo(who?1:-1);return}
+      p.vy=-p.vy;
+    }
   }
 }
 function hockeyDraw(){
-  box(W/2-isle.w/2,goalY()-isle.h/2,isle.w,isle.h,'#000');g.fillStyle='#ddd';g.fillRect(0,H/2-1,W,2);
-  for(const i of[0,1])box(pads[i]-45,padY(i)-7,90,14,i?'#e63946':'#2176d2');
-  dot(puck.x,puck.y,10,'#000');
+  box(W/2-isle.w/2,isle.y-isle.h/2,isle.w,isle.h,'#000');
+  box(W/2-isle.w/2,goalY()-isle.h/2,isle.w,isle.h,'#000');
+  g.fillStyle='#ddd';g.fillRect(0,H/2-1,W,2);
+  for(const i of[0,1]){
+    const p=pads[i],c=i?'#e63946':'#2176d2';
+    dot(p.x,p.y,padR,c);dot(p.x,p.y,padR*.48,'#fff');
+  }
+  dot(puck.x,puck.y,puckR,'#000');
   g.font='700 40px system-ui';g.textAlign='center';g.textBaseline='middle';g.fillStyle='#2176d2';g.fillText(pts[0],W-34,H/2+32);
   g.save();g.translate(34,H/2-32);g.rotate(Math.PI);g.fillStyle='#e63946';g.fillText(pts[1],0,0);g.restore();
+  g.font='600 13px system-ui';g.fillStyle='#000';
+  g.textAlign='center';g.fillText(hockeyOpponent==='bot'?'YOU':'BOTTOM PLAYER',W/2,H-24);
+  g.save();g.translate(W/2,24);g.rotate(Math.PI);g.fillText(hockeyOpponent==='bot'?'BOT · '+BOT_LEVELS[hockeyDifficulty].name.toUpperCase():'TOP PLAYER',0,0);g.restore();
+  if(pause>0)hint('Drag your mallet anywhere on your side',H*.58);
 }
 
 /* Fireworks */
@@ -365,6 +452,79 @@ function boomDraw(){
   for(const k of ups){g.fillStyle='#999';g.fillRect(k.x-1.5,k.y,3,24);dot(k.x,k.y,5,'#000')}
   for(const p of sparks){g.globalAlpha=Math.min(1,p.l*1.6);dot(p.x,p.y,3,p.c)}g.globalAlpha=1;
   if(!ups.length&&!sparks.length)hint('Tap anywhere for fireworks',H/2);
+}
+
+/* Memory Match: repeat the growing four-color sequence */
+let memory;
+const memoryColors=['#e63946','#2176d2','#2a9d5c','#f08a24'];
+function memoryInit(){score=0;lives=3;memory={sequence:[Math.random()*4|0],show:0,lit:-1,timer:.55,phase:'show',input:0}}
+function memoryStep(dt){
+  if(memory.phase!=='show')return;
+  memory.timer-=dt;if(memory.timer>0)return;
+  if(memory.lit!==-1){memory.lit=-1;
+    if(memory.show>=memory.sequence.length)memory.phase='input';
+    else memory.timer=.2;
+  }else{memory.lit=memory.sequence[memory.show++];memory.timer=.48;beep(440+memory.lit*100)}
+}
+function memoryHit(e){
+  if(!inPlay('memory')||memory.phase!=='input')return;
+  const index=(e.clientY<H*.47?0:2)+(e.clientX<W/2?0:1);
+  if(index===memory.sequence[memory.input]){
+    memory.input++;beep(440+index*100);
+    if(memory.input===memory.sequence.length){
+      score++;save.best_memory=Math.max(save.best_memory||0,score);store();
+      memory.sequence.push(Math.random()*4|0);memory.show=0;memory.lit=-1;memory.input=0;memory.timer=.7;memory.phase='show';
+    }
+  }else{
+    lives--;beep(120,.3);
+    if(lives<=0)finish('memory');
+    else{memory.input=0;memory.show=0;memory.lit=-1;memory.timer=.7;memory.phase='show'}
+  }
+}
+addEventListener('pointerdown',memoryHit);
+function memoryDraw(){
+  const size=Math.max(46,Math.min(120,(W-36)/2,(H*.34-12)/2)),gap=10,left=W/2-size-gap/2,top=H*.47-size-gap/2;
+  for(let i=0;i<4;i++){
+    const x=left+(i%2)*(size+gap),y=top+Math.floor(i/2)*(size+gap);
+    box(x,y,size,size,memoryColors[i]);
+    if(memory.lit===i){g.globalAlpha=.65;box(x,y,size,size,'#fff');g.globalAlpha=1}
+  }
+  hud('Sequence '+(score+1));
+  hint(memory.phase==='show'?'Watch the sequence':'Repeat the sequence',H*.28);
+}
+
+/* Orbit Guard: rotate a shield to deflect comets away from the island */
+let orbit;
+function orbitInit(){score=0;lives=3;orbit={x:W/2,y:H*.56,r:Math.min(W,H)*.2,angle:-Math.PI/2,rocks:[],spawn:.45,drag:false}}
+function orbitAim(e){if(!orbit)return;orbit.angle=Math.atan2(e.clientY-orbit.y,e.clientX-orbit.x)}
+addEventListener('pointerdown',e=>{if(inPlay('orbit')){orbit.drag=true;orbitAim(e)}});
+addEventListener('pointermove',e=>{if(inPlay('orbit')&&orbit.drag)orbitAim(e)});
+for(const n of['pointerup','pointercancel'])addEventListener(n,()=>{if(orbit)orbit.drag=false});
+function orbitStep(dt){
+  if(keys.ArrowLeft)orbit.angle-=2.8*dt;if(keys.ArrowRight)orbit.angle+=2.8*dt;
+  orbit.spawn-=dt;
+  if(orbit.spawn<=0){
+    orbit.spawn=Math.max(.28,.78-score*.012);const a=Math.random()*Math.PI*2,d=orbit.r*2.1;
+    orbit.rocks.push({x:orbit.x+Math.cos(a)*d,y:orbit.y+Math.sin(a)*d,a,r:8+Math.random()*4,checked:false});
+  }
+  for(const k of orbit.rocks){
+    const ox=k.x-orbit.x,oy=k.y-orbit.y,old=Math.hypot(ox,oy),speed=125+Math.min(score*5,190),d=Math.max(0,old-speed*dt),normal=old||1;
+    k.x=orbit.x+ox/normal*d;k.y=orbit.y+oy/normal*d;
+    if(!k.checked&&old>orbit.r&&d<=orbit.r){
+      k.checked=true;const delta=Math.atan2(Math.sin(k.a-orbit.angle),Math.cos(k.a-orbit.angle));
+      if(Math.abs(delta)<.42){k.done=true;score++;save.best_orbit=Math.max(save.best_orbit||0,score);store();beep(760,.1);isle.flash=1}
+    }
+    if(!k.done&&d<orbit.r*.38){k.done=true;lives--;beep(120,.3)}
+  }
+  orbit.rocks=orbit.rocks.filter(k=>!k.done);
+  if(lives<=0)finish('orbit');
+}
+function orbitDraw(){
+  g.strokeStyle='#ddd';g.lineWidth=2;g.beginPath();g.arc(orbit.x,orbit.y,orbit.r,0,Math.PI*2);g.stroke();
+  g.strokeStyle='#2176d2';g.lineWidth=14;g.lineCap='round';g.beginPath();g.arc(orbit.x,orbit.y,orbit.r,orbit.angle-.42,orbit.angle+.42);g.stroke();g.lineCap='butt';
+  for(const k of orbit.rocks)dot(k.x,k.y,k.r,'#777');
+  dot(orbit.x,orbit.y,23,'#000');dot(orbit.x,orbit.y,7,'#fff');
+  hud('Deflected '+score);hint('Drag around the island to turn your shield',H*.86);
 }
 
 function finish(m){const k='best_'+m;save[k]=Math.max(save[k]||0,score);store();end('Game over','Score '+score+'. Best '+save[k]+'.')}
@@ -443,8 +603,10 @@ const EXTRA={
   swing:{init(){climb=1;climbSetup()},step:swingStep,draw:swingDraw},
   flip:{init:flipInit,step:flipStep,draw:flipDraw},
   hockey:{init:hockeyInit,step:hockeyStep,draw:hockeyDraw},
+  memory:{init:memoryInit,step:memoryStep,draw:memoryDraw},
+  orbit:{init:orbitInit,step:orbitStep,draw:orbitDraw},
   boom:{init:boomInit,step:boomStep,draw:boomDraw}};
-for(const m in EXTRA)$(m).onclick=()=>{start(m);noteT=0;EXTRA[m].init()};
+for(const m in EXTRA)$(m).onclick=()=>{if(m==='hockey')return showHockeySetup();start(m);noteT=0;EXTRA[m].init()};
 
 /* Snow: shake for a blizzard */
 let storm=0,lastAcc=null;
@@ -454,7 +616,21 @@ function onShake(e){const a=e.accelerationIncludingGravity;if(!a||a.x==null)retu
 function start(m){mode=m;items=[];shot=null;ring=150;aim=0;rain=[];spawn=.6;time=0;safe=0;level=m==='levels'?save.level:1;score=0;lives=3;px=W/2;setup();running=true;$('menu').hidden=true;beep(520)}
 let again=null;
 function restart(m){if(m==='fire')return startFire();start(m);if(EXTRA[m]){noteT=0;EXTRA[m].init()}if(m==='snow')startSnow()}
-function page(more,opts){$('list').hidden=!more;$('opts').hidden=!opts;$('en').hidden=$('more').hidden=$('set').hidden=!!(more||opts)}
+function page(more,opts){$('list').hidden=!more;$('opts').hidden=!opts;$('hockey-setup').hidden=true;$('en').hidden=$('more').hidden=$('set').hidden=!!(more||opts)}
+function showHockeySetup(){
+  page(false);$('hockey-setup').hidden=false;$('en').hidden=$('more').hidden=$('set').hidden=true;
+  $('title').textContent='Air Hockey';$('msg').textContent='Choose a match and bot skill.';
+}
+function beginHockey(opponent){
+  hockeyOpponent=opponent;$('hockey-setup').hidden=true;start('hockey');EXTRA.hockey.init();
+}
+$('hockey-difficulty').oninput=e=>{
+  hockeyDifficulty=Number(e.target.value);
+  $('hockey-difficulty-label').textContent=BOT_LEVELS[hockeyDifficulty].name;
+};
+$('play-bot').onclick=()=>beginHockey('bot');
+$('play-local').onclick=()=>beginHockey('local');
+$('hockey-back').onclick=()=>{$('title').textContent='Island Games';$('msg').textContent='Hit the island.';page(true)};
 $('more').onclick=()=>page(true);$('back').onclick=()=>page(false);
 function end(title,msg){page(false);again=mode;$('en').textContent=title==='Level clear!'?'Next level':'Replay';running=false;$('title').textContent=title;$('msg').textContent=msg;$('lv').textContent='Bounce level '+save.level;$('menu').hidden=false}
 $('lv').textContent='Bounce level '+save.level;
