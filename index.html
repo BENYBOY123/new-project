@@ -208,13 +208,13 @@ async function startFire(){
   start('fire');stage=1;tilt={x:0,y:1};tilted=false;finger=null;launch();
   try{const D=window.DeviceOrientationEvent;if(D&&D.requestPermission&&await D.requestPermission()!=='granted')return;addEventListener('deviceorientation',onTilt)}catch(e){}
 }
-addEventListener('pointerdown',e=>{if(running&&mode==='fire')finger={x:e.clientX,y:e.clientY,vx:0,vy:0}});
+addEventListener('pointerdown',e=>{if(running&&mode==='fire'){finger={x:e.clientX,y:e.clientY,vx:0,vy:0};if(!sideways())wait=0}});
 function crash(msg){lives--;note=msg;noteT=1.6;burst(ship.x,ship.y,'#f08a24',30);beep(120,.4);if(lives<=0)end('Game over','You reached landing '+stage+'.');else launch()}
 function fireStep(dt){
   isle.flash=Math.max(0,isle.flash-dt*4);noteT-=dt;
   for(const p of bits){p.x+=p.vx*dt;p.y+=p.vy*dt;p.l-=dt}bits=bits.filter(p=>p.l>0);
   for(const k of rocks){k.x+=k.vx*dt;if(k.x<-30)k.x=W+30;if(k.x>W+30)k.x=-30}
-  if(wait>0){wait-=dt;return}
+  if(wait>0)return;
   let steer=tilted?tilt.x:finger?clamp((finger.x-ship.x)/90):0;
   if(keys.ArrowLeft)steer=-1;if(keys.ArrowRight)steer=1;
   ship.vx+=(steer*260-ship.vx)*Math.min(1,dt*3);ship.x+=ship.vx*dt;ship.y-=Math.min(230,110+stage*10)*dt;
@@ -236,7 +236,7 @@ function drawFire(){
   for(const p of bits)dot(p.x,p.y,3*p.l+1,p.col);
   g.fillStyle='#000';g.textBaseline='middle';g.font='700 17px system-ui';
   g.textAlign='left';g.fillText('Landing '+stage,14,84);g.textAlign='right';g.fillText('♥'.repeat(Math.max(0,lives)),W-14,84);
-  g.textAlign='center';g.fillText(noteT>0?note:wait>0?'Tilt to steer. Land on the island.':'',W/2,H*.6);
+  g.textAlign='center';g.fillText(noteT>0?note:'',W/2,H*.6);if(wait>0){g.fillText('Tap to launch',W/2,H*.6+28);g.fillText('Then tilt to steer onto the island',W/2,H*.6+52)}
 }
 function start(m){mode=m;items=[];shot=null;ring=150;aim=0;rain=[];spawn=.6;time=0;safe=0;level=m==='levels'?save.level:1;score=0;lives=3;px=W/2;setup();running=true;$('menu').hidden=true;beep(520)}
 function page(more){$('list').hidden=!more;$('en').hidden=$('more').hidden=more}
