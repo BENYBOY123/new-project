@@ -7,7 +7,8 @@ const APP_SHELL = [
   new URL("icon.svg", BASE_URL).href
 ];
 const CACHED_REMOTE_SCRIPTS = new Set([
-  "https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"
+  "https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js",
+  "https://cdn.jsdelivr.net/npm/@8thwall/engine-binary@1.0.0/dist/xr.js"
 ]);
 
 self.addEventListener("install", event => {
