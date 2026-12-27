@@ -6,6 +6,9 @@ const APP_SHELL = [
   new URL("manifest.webmanifest", BASE_URL).href,
   new URL("icon.svg", BASE_URL).href
 ];
+const CACHED_REMOTE_SCRIPTS = new Set([
+  "https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"
+]);
 
 self.addEventListener("install", event => {
   event.waitUntil(
@@ -28,7 +31,26 @@ self.addEventListener("activate", event => {
 
 self.addEventListener("fetch", event => {
   const request = event.request;
-  if (request.method !== "GET" || new URL(request.url).origin !== self.location.origin) return;
+  if (request.method !== "GET") return;
+
+  if (CACHED_REMOTE_SCRIPTS.has(request.url)) {
+    event.respondWith(
+      caches.open(CACHE_NAME).then(async cache => {
+        const cached = await cache.match(request);
+        if (cached) return cached;
+        const response = await fetch(request);
+        if (response.ok || response.type === "opaque") {
+          event.waitUntil(cache.put(request, response.clone()).catch(error => {
+            console.error("Could not cache the 3D game library:", error);
+          }));
+        }
+        return response;
+      })
+    );
+    return;
+  }
+
+  if (new URL(request.url).origin !== self.location.origin) return;
 
   if (request.mode === "navigate") {
     event.respondWith(
