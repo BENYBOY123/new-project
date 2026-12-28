@@ -1,4 +1,4 @@
-const CACHE_NAME = "island-games-offline-v1";
+const CACHE_NAME = "island-games-offline-v2";
 const BASE_URL = self.registration.scope;
 const APP_SHELL = [
   new URL("./", BASE_URL).href,
